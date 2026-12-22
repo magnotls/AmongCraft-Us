@@ -16,11 +16,13 @@ final class Placar {
 		ReuniaoPayload r = EstadoReuniao.atual();
 		Minecraft cliente = Minecraft.getInstance();
 		if (!r.emReuniao() || r.fase() == Fase.ANUNCIO || cliente.gui.screen() instanceof TelaVotacao) return;
-		desenharTopo(g, r, g.guiWidth() / 2f, 6);
-
-		if (r.fase() == Fase.VOTACAO && r.possoVotar()) {
-			Desenho.texto(g, "Aperte V para votar", g.guiWidth() / 2f, g.guiHeight() - 72, 1, 0xFFFFFFFF, g.guiWidth() - 10);
-		}
+		float e = Desenho.ampliar(g.guiWidth(), g.guiHeight());
+		float l = g.guiWidth() / e;
+		g.pose().pushMatrix();
+		g.pose().scale(e);
+		desenharTopo(g, r, l / 2f, 6);
+		if (r.fase() == Fase.VOTACAO && r.possoVotar()) Desenho.texto(g, "Aperte V para votar", l / 2f, 44, 1, 0xFFFFFFFF, l - 10);
+		g.pose().popMatrix();
 	}
 
 	/** Usado também no menu de votação. */
@@ -33,10 +35,10 @@ final class Placar {
 		};
 		String tempo = r.fase() == Fase.RESULTADO ? "" : "  " + r.segundos() + "s";
 		int cor = r.fase() == Fase.VOTACAO && r.segundos() <= 10 ? Desenho.VERMELHO : 0xFFFFFFFF;
-		Desenho.texto(g, fase + tempo, x, y, 1.6f, cor, 300);
+		Desenho.texto(g, fase + tempo, x, y, 1.6f, cor, 2 * x - 8);
 
 		if (r.fase() != Fase.DISCUSSAO) {
-			Desenho.texto(g, "PULARAM: " + r.pulos(), x, y + 17, 1.3f, Desenho.AMARELO, 300);
+			Desenho.texto(g, "PULARAM: " + r.pulos(), x, y + 17, 1.3f, Desenho.AMARELO, 2 * x - 8);
 		}
 	}
 }

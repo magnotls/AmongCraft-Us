@@ -172,6 +172,12 @@ public final class Partida {
 		return venceuTripulacao;
 	}
 
+	/** Onde o jogador fica na reunião (para os testes). */
+	public static Vec3 pedestalDe(UUID id) {
+		Integer i = pedestal.get(id);
+		return i == null ? Mapa.saguao() : Mapa.pedestais().get(i);
+	}
+
 	public static int votosEm(UUID alvo) {
 		return (int) votos.values().stream().filter(alvo::equals).count();
 	}

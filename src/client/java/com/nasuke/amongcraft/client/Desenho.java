@@ -18,6 +18,11 @@ final class Desenho {
 	private Desenho() {
 	}
 
+	/** Na tela em pé (Shorts) o jogo encolhe a interface: aqui o que é do mod cresce de volta. */
+	static float ampliar(float largura, float altura) {
+		return altura > largura ? Math.max(1f, Math.min(3f, largura / 220f)) : 1f;
+	}
+
 	/** Texto centrado em (x, y = topo), reduzido se não couber em {@code larguraMax}. */
 	static void texto(GuiGraphicsExtractor g, String texto, float x, float y, float escala, int cor, float larguraMax) {
 		if ((cor >>> 24) < 8 || texto.isEmpty()) return;

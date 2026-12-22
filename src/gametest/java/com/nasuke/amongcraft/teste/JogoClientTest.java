@@ -88,7 +88,7 @@ public class JogoClientTest implements FabricClientGameTest {
 				v.teleportTo(-24.5, Mapa.Y + 1, -20.5);
 				exigir(Partida.atacar(eu(x), v), "não matou o boneco");
 			});
-			s.runCommand("tp @a -22.3 65 -18.8 facing -24.5 65 -20.5");
+			s.runCommand("tp @a -21.5 65 -17.5 facing -24.5 64.6 -20.5");
 			c.waitTicks(40);
 			c.takeScreenshot("07_corpo");
 
@@ -121,6 +121,8 @@ public class JogoClientTest implements FabricClientGameTest {
 			exigir(s.computeOnServer(x -> Partida.votosEm(bonecos.get(3))) == 3, "o voto pelo menu não chegou");
 			c.takeScreenshot("11_votou");
 			c.runOnClient(cliente -> cliente.gui.setScreen(null));
+			var alvo = s.computeOnServer(x -> Partida.pedestalDe(bonecos.get(3)));
+			s.runCommand(String.format(java.util.Locale.ROOT, "execute as @a at @s run tp @s ~ ~ ~ facing %.2f %.2f %.2f", alvo.x, alvo.y + 2.5, alvo.z));
 			c.waitTicks(20);
 			c.takeScreenshot("12_numeros_nas_cabecas");
 			c.getInput().resizeWindow(608, 1080);

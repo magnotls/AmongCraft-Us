@@ -24,6 +24,9 @@ public class TelaVotacao extends Screen {
 	private int CARTAO_L = 104;
 	private int CARTAO_A = 40;
 	private int BOTAO_L = 100;
+	private float e = 1;
+	private int L;
+	private int A;
 	private UUID escolhido;
 
 	public TelaVotacao() {
@@ -32,13 +35,16 @@ public class TelaVotacao extends Screen {
 
 	/** Cabe tudo na tela: 4, 3 ou 2 colunas e cartões mais baixos se faltar altura. */
 	private void medir() {
+		e = Desenho.ampliar(width, height);
+		L = (int) (width / e);
+		A = (int) (height / e);
 		int n = Math.max(1, r().candidatos().size());
-		COLUNAS = width >= 4 * 96 + 3 * ESPACO + 12 ? 4 : width >= 3 * 96 + 2 * ESPACO + 12 ? 3 : 2;
-		CARTAO_L = Math.min(104, (width - 12 - (COLUNAS - 1) * ESPACO) / COLUNAS);
+		COLUNAS = L >= 4 * 96 + 3 * ESPACO + 12 ? 4 : L >= 3 * 96 + 2 * ESPACO + 12 ? 3 : 2;
+		CARTAO_L = Math.min(104, (L - 12 - (COLUNAS - 1) * ESPACO) / COLUNAS);
 		int linhas = (n + COLUNAS - 1) / COLUNAS;
-		int sobra = height - y0() - 40;
+		int sobra = A - y0() - 40;
 		CARTAO_A = Math.max(22, Math.min(40, sobra / linhas - ESPACO));
-		BOTAO_L = Math.min(100, (width - 30) / 2);
+		BOTAO_L = Math.min(100, (L - 30) / 2);
 	}
 
 	private ReuniaoPayload r() {
@@ -46,7 +52,7 @@ public class TelaVotacao extends Screen {
 	}
 
 	private int x0() {
-		return width / 2 - (COLUNAS * CARTAO_L + (COLUNAS - 1) * ESPACO) / 2;
+		return L / 2 - (COLUNAS * CARTAO_L + (COLUNAS - 1) * ESPACO) / 2;
 	}
 
 	private int y0() {
@@ -65,11 +71,15 @@ public class TelaVotacao extends Screen {
 	public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
 		super.extractRenderState(g, mx, my, delta);
 		medir();
+		g.pose().pushMatrix();
+		g.pose().scale(e);
+		mx = (int) (mx / e);
+		my = (int) (my / e);
 		ReuniaoPayload r = r();
-		Placar.desenharTopo(g, r, width / 2f, 8);
+		Placar.desenharTopo(g, r, L / 2f, 8);
 		String dica = r.fase() == Fase.DISCUSSAO ? "Conversem! A votação já vai começar"
 				: r.possoVotar() ? "Quem é o impostor?" : r.meuVoto().equals(ReuniaoPayload.NINGUEM) ? "Você não vota" : "Você já votou";
-		Desenho.texto(g, dica, width / 2f, 38, 1, 0xFFB8C4D6, width - 10);
+		Desenho.texto(g, dica, L / 2f, 38, 1, 0xFFB8C4D6, L - 10);
 
 		List<ReuniaoPayload.Candidato> lista = r.candidatos();
 		for (int i = 0; i < lista.size(); i++) {
@@ -100,11 +110,13 @@ public class TelaVotacao extends Screen {
 		}
 
 		if (r.possoVotar()) {
-			botao(g, mx, my, width / 2 - BOTAO_L - 8, yBotoes(), "VOTAR", escolhido != null, 0xFF2E7D32);
-			botao(g, mx, my, width / 2 + 8, yBotoes(), "PULAR", true, 0xFF455A64);
+			botao(g, mx, my, L / 2 - BOTAO_L - 8, yBotoes(), "VOTAR", escolhido != null, 0xFF2E7D32);
+			botao(g, mx, my, L / 2 + 8, yBotoes(), "PULAR", true, 0xFF455A64);
 		} else if (r.meuVoto().equals(ReuniaoPayload.PULAR)) {
-			Desenho.texto(g, "Você pulou", width / 2f, yBotoes() + 6, 1.2f, Desenho.AMARELO, width);
+			Desenho.texto(g, "Você pulou", L / 2f, yBotoes() + 6, 1.2f, Desenho.AMARELO, L);
 		}
+
+		g.pose().popMatrix();
 	}
 
 	private void botao(GuiGraphicsExtractor g, int mx, int my, int x, int y, String texto, boolean ativo, int cor) {
@@ -120,7 +132,7 @@ public class TelaVotacao extends Screen {
 	@Override
 	public boolean mouseClicked(MouseButtonEvent evento, boolean duplo) {
 		medir();
-		double mx = evento.x(), my = evento.y();
+		double mx = evento.x() / e, my = evento.y() / e;
 		List<ReuniaoPayload.Candidato> lista = r().candidatos();
 
 		for (int i = 0; i < lista.size(); i++) {
@@ -135,12 +147,12 @@ public class TelaVotacao extends Screen {
 		}
 
 		if (r().possoVotar() && my >= yBotoes() && my < yBotoes() + 22) {
-			if (escolhido != null && mx >= width / 2 - BOTAO_L - 8 && mx < width / 2 - 8) {
+			if (escolhido != null && mx >= L / 2 - BOTAO_L - 8 && mx < L / 2 - 8) {
 				votar(escolhido);
 				return true;
 			}
 
-			if (mx >= width / 2 + 8 && mx < width / 2 + 8 + BOTAO_L) {
+			if (mx >= L / 2 + 8 && mx < L / 2 + 8 + BOTAO_L) {
 				votar(ReuniaoPayload.PULAR);
 				return true;
 			}
