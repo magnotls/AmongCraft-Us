@@ -1,0 +1,21 @@
+{
+	"schemaVersion": 1,
+	"id": "amongcraft",
+	"version": "${version}",
+	"name": "AmongCraft Us",
+	"description": "Ache o impostor antes que seja tarde. / Find the impostor before it's too late.",
+	"authors": ["Nasuke"],
+	"license": "All Rights Reserved",
+	"environment": "*",
+	"entrypoints": {
+		"main": ["com.nasuke.amongcraft.AmongCraft"],
+		"client": ["com.nasuke.amongcraft.client.AmongCraftClient"]
+	},
+	"mixins": [{"config": "amongcraft.client.mixins.json", "environment": "client"}],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

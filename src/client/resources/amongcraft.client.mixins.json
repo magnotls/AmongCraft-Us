@@ -1,0 +1,7 @@
+{
+	"required": false,
+	"package": "com.nasuke.amongcraft.client.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": ["CriarMundoMixin"],
+	"injectors": {"defaultRequire": 0}
+}

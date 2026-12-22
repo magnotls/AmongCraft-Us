@@ -1,0 +1,11 @@
+{
+	"schemaVersion": 1,
+	"id": "amongcraft-test",
+	"version": "1.0.0",
+	"name": "AmongCraft Us - testes",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-gametest": ["com.nasuke.amongcraft.teste.PartidaGameTest"],
+		"fabric-client-gametest": ["com.nasuke.amongcraft.teste.JogoClientTest"]
+	}
+}

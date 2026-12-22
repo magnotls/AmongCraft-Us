@@ -1,0 +1,58 @@
+package com.nasuke.amongcraft.client;
+
+import java.util.UUID;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.resources.Identifier;
+
+/** Textos com contorno, painéis e o rosto dos jogadores. */
+final class Desenho {
+	static final int AMARELO = 0xFFFFD43B;
+	static final int VERMELHO = 0xFFFF4D4D;
+
+	private Desenho() {
+	}
+
+	/** Texto centrado em (x, y = topo), reduzido se não couber em {@code larguraMax}. */
+	static void texto(GuiGraphicsExtractor g, String texto, float x, float y, float escala, int cor, float larguraMax) {
+		Font fonte = Minecraft.getInstance().font;
+		int largura = fonte.width(texto);
+		float e = Math.min(escala, larguraMax / Math.max(1, largura));
+		g.pose().pushMatrix();
+		g.pose().translate(x, y + (escala - e) * 4);
+		g.pose().scale(e);
+
+		for (int dx = -1; dx <= 1; dx++) {
+			for (int dy = -1; dy <= 1; dy++) {
+				if (dx != 0 || dy != 0) g.text(fonte, texto, -largura / 2 + dx, dy, 0xFF0E0B14, false);
+			}
+		}
+
+		g.text(fonte, texto, -largura / 2, 0, cor, false);
+		g.pose().popMatrix();
+	}
+
+	static void painel(GuiGraphicsExtractor g, int x, int y, int l, int a, int fundo, int borda) {
+		g.fill(x, y, x + l, y + a, borda);
+		g.fill(x + 2, y + 2, x + l - 2, y + a - 2, fundo);
+	}
+
+	/** O rosto (com a camada do chapéu) da pele do jogador. */
+	static void rosto(GuiGraphicsExtractor g, UUID id, int x, int y, int lado, int cor) {
+		Identifier pele = pele(id);
+		g.blit(RenderPipelines.GUI_TEXTURED, pele, x, y, 8, 8, lado, lado, 8, 8, 64, 64, cor);
+		g.blit(RenderPipelines.GUI_TEXTURED, pele, x, y, 40, 8, lado, lado, 8, 8, 64, 64, cor);
+	}
+
+	private static Identifier pele(UUID id) {
+		var conexao = Minecraft.getInstance().getConnection();
+		PlayerInfo info = conexao == null ? null : conexao.getPlayerInfo(id);
+		var skin = info != null ? info.getSkin() : DefaultPlayerSkin.get(id);
+		return skin.body().texturePath();
+	}
+}

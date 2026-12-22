@@ -1,0 +1,640 @@
+package com.nasuke.amongcraft.jogo;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import com.mojang.authlib.GameProfile;
+import com.mojang.authlib.properties.Property;
+
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Relative;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
+
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+
+import com.nasuke.amongcraft.AmongCraft;
+import com.nasuke.amongcraft.Config;
+import com.nasuke.amongcraft.mapa.Mapa;
+import com.nasuke.amongcraft.rede.ReuniaoPayload;
+
+/** Uma partida: papéis, ataques, corpos, reuniões, votação, expulsão e fim. Tudo roda no servidor. */
+public final class Partida {
+	private static final int ANUNCIO = 50;
+	private static final int INICIO = 100;
+	private static final int RESULTADO = 140;
+	private static final int FIM = 180;
+
+	private static MinecraftServer servidor;
+	private static Fase fase = Fase.PARADA;
+	private static int restam;
+	/** Na ordem de entrada; a posição na lista é o pedestal de cada um. */
+	private static final Map<UUID, ServerPlayer> jogadores = new LinkedHashMap<>();
+	private static final Map<UUID, Integer> pedestal = new HashMap<>();
+	private static final Set<UUID> impostores = new HashSet<>();
+	private static final Set<UUID> vivos = new HashSet<>();
+	private static final Map<UUID, Integer> recarga = new HashMap<>();
+	private static final Map<UUID, Integer> emergencias = new HashMap<>();
+	/** Entidade do corpo → posição. */
+	private static final Map<UUID, Vec3> corpos = new HashMap<>();
+	/** Quem votou → em quem (ou {@link ReuniaoPayload#PULAR}). */
+	private static final Map<UUID, UUID> votos = new LinkedHashMap<>();
+	/** Pedestal → número flutuante em cima da cabeça. */
+	private static final Map<Integer, UUID> placas = new HashMap<>();
+	private static String chamou = "";
+	private static UUID expulso;
+	private static boolean venceuTripulacao;
+
+	private Partida() {
+	}
+
+	public static void registrar() {
+		ServerTickEvents.END_SERVER_TICK.register(Partida::tick);
+		ServerLifecycleEvents.SERVER_STARTED.register(s -> {
+			servidor = s;
+			Ambiente.preparar(s);
+			if (Mapa.mundoVazio(s) && !Mapa.construido(s)) Mapa.construir(s);
+		});
+		ServerLifecycleEvents.SERVER_STOPPING.register(s -> limpar());
+		ServerPlayConnectionEvents.JOIN.register((conexao, envio, s) -> {
+			ServerPlayer p = conexao.player;
+			Ambiente.entrar(s, p);
+
+			if (rodando()) {
+				// Quem entra (ou volta) no meio da partida só assiste.
+				vivos.remove(p.getUUID());
+				p.setGameMode(GameType.SPECTATOR);
+				teleportar(p, Mapa.saguao(), 0);
+				enviar(p);
+			} else if (Mapa.construido(s)) {
+				irParaOSaguao(p);
+			}
+		});
+		ServerPlayConnectionEvents.DISCONNECT.register((conexao, s) -> {
+			UUID id = conexao.player.getUUID();
+			if (!rodando() || !jogadores.containsKey(id)) return;
+			if (votos.containsKey(id)) votos.remove(id);
+			vivos.remove(id);
+			if (fase == Fase.JOGO) verificarVitoria();
+		});
+		// Ninguém se machuca: só morre quem o impostor pega.
+		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entidade, fonte, dano) -> !(entidade instanceof ServerPlayer));
+		AttackEntityCallback.EVENT.register((p, mundo, mao, alvo, acerto) -> {
+			if (mundo.isClientSide()) return InteractionResult.PASS;
+			if (alvo instanceof ServerPlayer vitima && p instanceof ServerPlayer atacante) {
+				atacar(atacante, vitima);
+				return InteractionResult.FAIL;
+			}
+			return corpos.containsKey(alvo.getUUID()) ? InteractionResult.FAIL : InteractionResult.PASS;
+		});
+		UseEntityCallback.EVENT.register((p, mundo, mao, alvo, acerto) -> {
+			if (mundo.isClientSide() || !corpos.containsKey(alvo.getUUID())) return InteractionResult.PASS;
+			if (p instanceof ServerPlayer j) reportar(j);
+			return InteractionResult.SUCCESS;
+		});
+		UseItemCallback.EVENT.register((p, mundo, mao) -> {
+			if (!mundo.isClientSide() && p instanceof ServerPlayer j && j.getItemInHand(mao).is(Items.GOAT_HORN) && fase == Fase.JOGO) {
+				if (corpoPerto(j) != null) {
+					reportar(j);
+				} else {
+					barra(j, Component.literal("Nenhum corpo por perto").withStyle(ChatFormatting.GRAY));
+				}
+			}
+			return InteractionResult.PASS;
+		});
+		UseBlockCallback.EVENT.register((p, mundo, mao, acerto) -> {
+			if (!mundo.isClientSide() && p instanceof ServerPlayer j && acerto.getBlockPos().equals(Mapa.botao())) emergencia(j);
+			return InteractionResult.PASS;
+		});
+	}
+
+	// ---------------------------------------------------------------- consultas
+
+	public static boolean rodando() {
+		return fase != Fase.PARADA;
+	}
+
+	public static Fase fase() {
+		return fase;
+	}
+
+	public static Set<UUID> impostores() {
+		return Collections.unmodifiableSet(impostores);
+	}
+
+	public static Set<UUID> vivos() {
+		return Collections.unmodifiableSet(vivos);
+	}
+
+	public static Collection<UUID> corpos() {
+		return Collections.unmodifiableSet(corpos.keySet());
+	}
+
+	public static UUID expulso() {
+		return expulso;
+	}
+
+	public static boolean venceuTripulacao() {
+		return venceuTripulacao;
+	}
+
+	public static int votosEm(UUID alvo) {
+		return (int) votos.values().stream().filter(alvo::equals).count();
+	}
+
+	/** Para os testes: termina a fase atual agora. */
+	public static void pular() {
+		if (!rodando()) return;
+		restam = 1;
+		tick(servidor);
+	}
+
+	/** Para os testes: um tick da partida. */
+	public static void tickDeTeste(MinecraftServer s) {
+		tick(s);
+	}
+
+	// ---------------------------------------------------------------- começo e fim
+
+	public static void iniciar(MinecraftServer s, List<ServerPlayer> todos, Set<UUID> forcarImpostores) {
+		limpar();
+		servidor = s;
+		if (!Mapa.construido(s)) Mapa.construir(s);
+		List<ServerPlayer> lista = new ArrayList<>(todos);
+		RandomSource sorte = s.overworld().getRandom();
+		Collections.shuffle(lista, new java.util.Random(sorte.nextLong()));
+		int max = Math.min(lista.size(), Mapa.pedestais().size());
+
+		for (int i = 0; i < max; i++) {
+			ServerPlayer p = lista.get(i);
+			jogadores.put(p.getUUID(), p);
+			pedestal.put(p.getUUID(), i);
+			vivos.add(p.getUUID());
+			emergencias.put(p.getUUID(), Config.get().reunioes_por_jogador);
+		}
+
+		// Impostores: os forçados (testes) ou sorteados.
+		int quantos = Config.get().impostores > 0 ? Config.get().impostores : (max >= 8 ? 2 : 1);
+		quantos = Math.max(1, Math.min(quantos, (max - 1) / 2));
+		for (UUID id : forcarImpostores) if (jogadores.containsKey(id)) impostores.add(id);
+		List<UUID> ordem = new ArrayList<>(jogadores.keySet());
+		Collections.shuffle(ordem, new java.util.Random(sorte.nextLong()));
+		for (UUID id : ordem) if (impostores.size() < quantos && forcarImpostores.isEmpty()) impostores.add(id);
+
+		for (ServerPlayer p : jogadores.values()) {
+			p.setGameMode(GameType.ADVENTURE);
+			p.getInventory().clearContent();
+			p.setHealth(p.getMaxHealth());
+
+			if (impostores.contains(p.getUUID())) {
+				ItemStack faca = new ItemStack(Items.IRON_SWORD);
+				faca.set(DataComponents.ITEM_NAME, Component.literal("Faca").withStyle(ChatFormatting.RED));
+				p.getInventory().setItem(0, faca);
+				p.getInventory().setItem(1, corneta());
+				List<String> parceiros = impostores.stream().filter(id -> !id.equals(p.getUUID())).map(id -> nome(jogadores.get(id))).toList();
+				titulo(p, Component.literal("IMPOSTOR").withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
+						Component.literal(parceiros.isEmpty() ? "Elimine a tripulação sem ser descoberto" : "Seu parceiro: " + String.join(", ", parceiros))
+								.withStyle(ChatFormatting.GRAY), 10, 80, 15);
+			} else {
+				p.getInventory().setItem(0, corneta());
+				titulo(p, Component.literal("TRIPULANTE").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
+						Component.literal(impostores.size() == 1 ? "Há 1 impostor entre nós" : "Há " + impostores.size() + " impostores entre nós")
+								.withStyle(ChatFormatting.GRAY), 10, 80, 15);
+			}
+		}
+
+		irParaOsPedestais();
+		somParaTodos("minecraft:block.beacon.activate", 1);
+		mudar(Fase.INICIO, INICIO);
+		AmongCraft.LOG.info("Partida começou com {} jogadores, impostores: {}", jogadores.size(),
+				impostores.stream().map(id -> nome(jogadores.get(id))).toList());
+	}
+
+	private static ItemStack corneta() {
+		ItemStack corneta = new ItemStack(Items.GOAT_HORN);
+		corneta.set(DataComponents.ITEM_NAME, Component.literal("Corneta do Among").withStyle(ChatFormatting.YELLOW));
+		return corneta;
+	}
+
+	/** Volta todo mundo ao normal e apaga tudo da partida. */
+	public static void encerrar(MinecraftServer s) {
+		servidor = s;
+		boolean havia = rodando();
+		for (ServerPlayer p : s.getPlayerList().getPlayers()) {
+			if (havia) {
+				p.getInventory().clearContent();
+				irParaOSaguao(p);
+			}
+		}
+		limpar();
+		s.getPlayerList().getPlayers().forEach(Partida::enviar);
+	}
+
+	private static void limpar() {
+		if (servidor != null) {
+			corpos.keySet().forEach(Partida::apagarEntidade);
+			placas.values().forEach(Partida::apagarEntidade);
+		}
+		fase = Fase.PARADA;
+		restam = 0;
+		jogadores.clear();
+		pedestal.clear();
+		impostores.clear();
+		vivos.clear();
+		recarga.clear();
+		emergencias.clear();
+		corpos.clear();
+		votos.clear();
+		placas.clear();
+		chamou = "";
+		expulso = null;
+	}
+
+	/** Lugar de espera no refeitório, no modo aventura (ninguém quebra o mapa). */
+	public static void irParaOSaguao(ServerPlayer p) {
+		if (p.gameMode() == GameType.SURVIVAL || p.gameMode() == GameType.SPECTATOR) p.setGameMode(GameType.ADVENTURE);
+		Vec3 s = Mapa.saguao();
+		teleportar(p, s, 180);
+	}
+
+	// ---------------------------------------------------------------- o jogo
+
+	private static void tick(MinecraftServer s) {
+		if (s == null) return;
+		servidor = s;
+		if (s.getTickCount() % 20 == 0) Ambiente.segundo(s);
+		if (fase == Fase.PARADA) return;
+
+		switch (fase) {
+			case JOGO -> {
+				recarga.replaceAll((id, t) -> Math.max(0, t - 1));
+				if (s.getTickCount() % 10 == 0) avisarImpostores();
+			}
+			case INICIO, ANUNCIO, DISCUSSAO, VOTACAO -> prender();
+			case RESULTADO -> {
+				prender();
+				if (restam == RESULTADO - 50 && expulso != null) cairNaLava();
+			}
+			default -> {
+			}
+		}
+
+		if (fase.reuniao() && s.getTickCount() % 20 == 0) enviarTodos();
+		if (--restam > 0) return;
+
+		switch (fase) {
+			case INICIO -> comecarJogo();
+			case ANUNCIO -> mudar(Fase.DISCUSSAO, Config.ticks(Config.get().discussao_segundos));
+			case DISCUSSAO -> {
+				somParaTodos("minecraft:block.note_block.pling", 1.4f);
+				mudar(Fase.VOTACAO, Config.ticks(Config.get().votacao_segundos));
+			}
+			case VOTACAO -> apurar();
+			case RESULTADO -> {
+				if (expulso != null && vivos.contains(expulso)) cairNaLava();
+				placas.values().forEach(Partida::apagarEntidade);
+				placas.clear();
+				if (!verificarVitoria()) comecarJogo();
+			}
+			case FIM -> encerrar(s);
+			default -> {
+			}
+		}
+	}
+
+	private static void mudar(Fase nova, int ticks) {
+		fase = nova;
+		restam = ticks;
+		enviarTodos();
+	}
+
+	private static void comecarJogo() {
+		int r = Config.ticks(Config.get().recarga_inicial_segundos);
+		for (UUID id : impostores) recarga.put(id, r);
+		votos.clear();
+		expulso = null;
+		mudar(Fase.JOGO, Integer.MAX_VALUE);
+	}
+
+	private static void avisarImpostores() {
+		for (UUID id : impostores) {
+			ServerPlayer p = jogadores.get(id);
+			if (p == null || !vivos.contains(id)) continue;
+			int t = recarga.getOrDefault(id, 0);
+			barra(p, t <= 0 ? Component.literal("⚔ Ataque pronto").withStyle(ChatFormatting.RED, ChatFormatting.BOLD)
+					: Component.literal("⚔ Ataque em " + (t + 19) / 20 + "s").withStyle(ChatFormatting.GRAY));
+		}
+	}
+
+	/** O impostor acertou alguém com a faca. @return se matou */
+	public static boolean atacar(ServerPlayer atacante, ServerPlayer vitima) {
+		UUID a = atacante.getUUID();
+		UUID v = vitima.getUUID();
+		if (fase != Fase.JOGO || !impostores.contains(a) || impostores.contains(v) || !vivos.contains(a) || !vivos.contains(v)) return false;
+		if (!atacante.getMainHandItem().is(Items.IRON_SWORD) || recarga.getOrDefault(a, 0) > 0) return false;
+
+		vivos.remove(v);
+		recarga.put(a, Config.ticks(Config.get().recarga_ataque_segundos));
+		Vec3 pos = new Vec3(vitima.getX(), Math.floor(vitima.getY() + 0.01), vitima.getZ());
+		corpos.put(criarCorpo(vitima, pos), pos);
+		som(pos, "minecraft:entity.player.attack.crit", 1);
+		som(pos, "minecraft:entity.player.hurt", 0.8f);
+
+		vitima.getInventory().clearContent();
+		vitima.setGameMode(GameType.SPECTATOR);
+		titulo(vitima, Component.literal("VOCÊ MORREU").withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
+				Component.literal("Agora você é um fantasma: só assista").withStyle(ChatFormatting.GRAY), 5, 60, 20);
+		verificarVitoria();
+		return true;
+	}
+
+	/** O corpo deitado no chão: um manequim com a pele de quem morreu. */
+	private static UUID criarCorpo(ServerPlayer vitima, Vec3 pos) {
+		UUID id = UUID.randomUUID();
+		StringBuilder perfil = new StringBuilder("{name:\"").append(nome(vitima)).append('"');
+		GameProfile gp = vitima.getGameProfile();
+		Collection<Property> texturas = gp.properties().get("textures");
+
+		if (!texturas.isEmpty()) {
+			Property t = texturas.iterator().next();
+			perfil.append(",id:").append(uuidNbt(gp.id())).append(",properties:[{name:\"textures\",value:\"").append(t.value()).append('"');
+			if (t.signature() != null) perfil.append(",signature:\"").append(t.signature()).append('"');
+			perfil.append("}]");
+		}
+
+		perfil.append('}');
+		Mapa.comando(servidor, String.format(Locale.ROOT,
+				"summon minecraft:mannequin %.3f %.3f %.3f {UUID:%s,Rotation:[%.1ff,0f],profile:%s,pose:\"sleeping\",immovable:1b,"
+						+ "hide_description:1b,Invulnerable:1b,Silent:1b,Tags:[\"acu_corpo\"]}",
+				pos.x, pos.y, pos.z, uuidNbt(id), vitima.getYRot(), perfil));
+		return id;
+	}
+
+	private static String uuidNbt(UUID id) {
+		long m = id.getMostSignificantBits(), l = id.getLeastSignificantBits();
+		return "[I;" + (int) (m >> 32) + "," + (int) m + "," + (int) (l >> 32) + "," + (int) l + "]";
+	}
+
+	private static UUID corpoPerto(ServerPlayer p) {
+		double max = Config.get().distancia_corneta;
+		for (var e : corpos.entrySet()) if (e.getValue().distanceTo(p.position()) <= max) return e.getKey();
+		return null;
+	}
+
+	/** Achou um corpo (clicando nele ou tocando a corneta perto). */
+	public static boolean reportar(ServerPlayer p) {
+		if (fase != Fase.JOGO || !vivos.contains(p.getUUID()) || corpos.isEmpty()) return false;
+		if (corpoPerto(p) == null) return false;
+		comecarReuniao(p);
+		return true;
+	}
+
+	/** Apertou o botão vermelho do refeitório. */
+	public static boolean emergencia(ServerPlayer p) {
+		if (fase != Fase.JOGO || !vivos.contains(p.getUUID())) return false;
+		int sobram = emergencias.getOrDefault(p.getUUID(), 0);
+
+		if (sobram <= 0) {
+			barra(p, Component.literal("Você já usou sua reunião de emergência").withStyle(ChatFormatting.GRAY));
+			return false;
+		}
+
+		emergencias.put(p.getUUID(), sobram - 1);
+		comecarReuniao(p);
+		return true;
+	}
+
+	private static void comecarReuniao(ServerPlayer quem) {
+		chamou = nome(quem);
+		corpos.keySet().forEach(Partida::apagarEntidade);
+		corpos.clear();
+		votos.clear();
+		expulso = null;
+		irParaOsPedestais();
+
+		for (ServerPlayer p : jogadores.values()) {
+			titulo(p, Component.literal("REUNIÃO").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD),
+					Component.literal("Por: " + chamou).withStyle(ChatFormatting.GRAY), 0, 50, 10);
+			if (vivos.contains(p.getUUID())) p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 35, 0, false, false, false));
+		}
+
+		somParaTodos("minecraft:block.bell.use", 0.8f);
+		somParaTodos("minecraft:item.goat_horn.sound.0", 1);
+
+		for (UUID id : vivos) {
+			int i = pedestal.get(id);
+			Vec3 pp = Mapa.pedestais().get(i);
+			UUID placa = UUID.randomUUID();
+			placas.put(i, placa);
+			Mapa.comando(servidor, String.format(Locale.ROOT,
+					"summon minecraft:text_display %.2f %.2f %.2f {UUID:%s,Tags:[\"acu_placa\"],billboard:\"center\",text:\"\",background:0,shadow:1b,"
+							+ "transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],translation:[0f,0f,0f],scale:[2.5f,2.5f,2.5f]}}",
+					pp.x, pp.y + 2.35, pp.z, uuidNbt(placa)));
+		}
+
+		mudar(Fase.ANUNCIO, ANUNCIO);
+	}
+
+	public static boolean votar(ServerPlayer p, UUID alvo) {
+		UUID id = p.getUUID();
+		if (fase != Fase.VOTACAO || !vivos.contains(id) || votos.containsKey(id)) return false;
+		if (!alvo.equals(ReuniaoPayload.PULAR) && !vivos.contains(alvo)) return false;
+
+		votos.put(id, alvo);
+		if (!alvo.equals(ReuniaoPayload.PULAR)) atualizarPlaca(alvo);
+		somParaTodos("minecraft:block.note_block.hat", 1.6f);
+		// Todos votaram: acaba logo.
+		if (votos.size() >= vivos.size()) restam = Math.min(restam, 30);
+		enviarTodos();
+		return true;
+	}
+
+	private static void atualizarPlaca(UUID alvo) {
+		UUID placa = placas.get(pedestal.get(alvo));
+		if (placa == null) return;
+		Mapa.comando(servidor, "data merge entity " + placa + " {text:{text:\"" + votosEm(alvo) + "\",color:\"yellow\",bold:true}}");
+	}
+
+	private static void apurar() {
+		Map<UUID, Integer> contagem = new HashMap<>();
+		int pulos = 0;
+
+		for (UUID alvo : votos.values()) {
+			if (alvo.equals(ReuniaoPayload.PULAR)) pulos++;
+			else contagem.merge(alvo, 1, Integer::sum);
+		}
+
+		int maior = contagem.values().stream().max(Integer::compare).orElse(0);
+		List<UUID> primeiros = contagem.entrySet().stream().filter(e -> e.getValue() == maior).map(Map.Entry::getKey).toList();
+		expulso = maior > pulos && primeiros.size() == 1 ? primeiros.get(0) : null;
+
+		Component t, sub;
+		if (expulso == null) {
+			t = Component.literal("Ninguém foi expulso").withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD);
+			sub = Component.literal(maior == 0 && pulos == 0 ? "Ninguém votou" : maior > 0 && maior == pulos || primeiros.size() > 1 ? "Empate" : "A maioria pulou")
+					.withStyle(ChatFormatting.GRAY);
+		} else {
+			boolean era = impostores.contains(expulso);
+			t = Component.literal(nome(jogadores.get(expulso)) + " foi expulso").withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD);
+			sub = Config.get().revelar_expulso
+					? Component.literal(era ? "Era o impostor" : "Não era o impostor").withStyle(era ? ChatFormatting.RED : ChatFormatting.AQUA)
+					: Component.empty();
+			ServerPlayer p = jogadores.get(expulso);
+			if (p != null) teleportar(p, Mapa.acimaDaLava(), p.getYRot());
+		}
+
+		for (ServerPlayer p : jogadores.values()) titulo(p, t, sub, 5, RESULTADO - 20, 15);
+		somParaTodos(expulso == null ? "minecraft:block.note_block.bass" : "minecraft:entity.generic.burn", 1);
+		mudar(Fase.RESULTADO, RESULTADO);
+	}
+
+	private static void cairNaLava() {
+		ServerPlayer p = jogadores.get(expulso);
+		vivos.remove(expulso);
+		if (p == null) return;
+		p.getInventory().clearContent();
+		p.setGameMode(GameType.SPECTATOR);
+		p.clearFire();
+	}
+
+	/** @return se a partida acabou */
+	private static boolean verificarVitoria() {
+		long imp = vivos.stream().filter(impostores::contains).count();
+		long trip = vivos.size() - imp;
+		if (imp > 0 && imp < trip) return false;
+		if (fase == Fase.FIM) return true;
+
+		venceuTripulacao = imp == 0;
+		String nomes = String.join(", ", impostores.stream().map(id -> nome(jogadores.get(id))).toList());
+		Component t = venceuTripulacao ? Component.literal("VITÓRIA DA TRIPULAÇÃO").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
+				: Component.literal("VITÓRIA DO IMPOSTOR").withStyle(ChatFormatting.RED, ChatFormatting.BOLD);
+		Component sub = Component.literal((impostores.size() == 1 ? "Impostor: " : "Impostores: ") + nomes).withStyle(ChatFormatting.GRAY);
+		for (ServerPlayer p : jogadores.values()) titulo(p, t, sub, 10, FIM - 30, 20);
+		somParaTodos("minecraft:ui.toast.challenge_complete", 1);
+		placas.values().forEach(Partida::apagarEntidade);
+		placas.clear();
+		mudar(Fase.FIM, FIM);
+		return true;
+	}
+
+	// ---------------------------------------------------------------- pedestais
+
+	private static void irParaOsPedestais() {
+		for (UUID id : vivos) {
+			ServerPlayer p = jogadores.get(id);
+			if (p == null) continue;
+			Vec3 pp = Mapa.pedestais().get(pedestal.get(id));
+			teleportar(p, pp, olharParaOCentro(pp));
+			p.clearFire();
+		}
+	}
+
+	private static float olharParaOCentro(Vec3 p) {
+		return (float) Math.toDegrees(Math.atan2(-(0.5 - p.x), 0.5 - p.z));
+	}
+
+	/** Na reunião ninguém sai do lugar (mas pode olhar em volta). */
+	private static void prender() {
+		for (UUID id : vivos) {
+			ServerPlayer p = jogadores.get(id);
+			if (p == null || id.equals(expulso) && fase == Fase.RESULTADO) continue;
+			Vec3 pp = Mapa.pedestais().get(pedestal.get(id));
+			if (p.position().distanceToSqr(pp) > 0.09) teleportar(p, pp, p.getYRot());
+		}
+	}
+
+	// ---------------------------------------------------------------- rede e avisos
+
+	private static void enviarTodos() {
+		if (servidor == null) return;
+		for (ServerPlayer p : servidor.getPlayerList().getPlayers()) enviar(p);
+	}
+
+	public static void enviar(ServerPlayer p) {
+		ReuniaoPayload estado;
+
+		if (!fase.reuniao()) {
+			estado = ReuniaoPayload.nenhuma();
+		} else {
+			List<ReuniaoPayload.Candidato> lista = new ArrayList<>();
+			for (var e : jogadores.entrySet()) {
+				lista.add(new ReuniaoPayload.Candidato(e.getKey(), nome(e.getValue()), votosEm(e.getKey()), vivos.contains(e.getKey())));
+			}
+			int pulos = votosEm(ReuniaoPayload.PULAR);
+			UUID meu = votos.getOrDefault(p.getUUID(), ReuniaoPayload.NINGUEM);
+			boolean posso = fase == Fase.VOTACAO && vivos.contains(p.getUUID()) && !votos.containsKey(p.getUUID());
+			estado = new ReuniaoPayload(fase, (restam + 19) / 20, pulos, chamou, meu, posso, lista);
+		}
+
+		try {
+			if (ServerPlayNetworking.canSend(p, ReuniaoPayload.TYPE)) ServerPlayNetworking.send(p, estado);
+		} catch (RuntimeException e) {
+			// Jogador de teste sem conexão de verdade.
+		}
+	}
+
+	private static String nome(ServerPlayer p) {
+		return p == null ? "?" : p.getGameProfile().name();
+	}
+
+	private static void titulo(ServerPlayer p, Component t, Component sub, int entra, int fica, int sai) {
+		p.connection.send(new ClientboundSetTitlesAnimationPacket(entra, fica, sai));
+		p.connection.send(new ClientboundSetSubtitleTextPacket(sub));
+		p.connection.send(new ClientboundSetTitleTextPacket(t));
+	}
+
+	private static void barra(ServerPlayer p, Component texto) {
+		p.connection.send(new ClientboundSetActionBarTextPacket(texto));
+	}
+
+	private static void somParaTodos(String som, float tom) {
+		Mapa.comando(servidor, String.format(Locale.ROOT, "execute as @a at @s run playsound %s master @s ~ ~ ~ 1 %.2f", som, tom));
+	}
+
+	private static void som(Vec3 p, String som, float tom) {
+		Mapa.comando(servidor, String.format(Locale.ROOT, "playsound %s player @a %.2f %.2f %.2f 1 %.2f", som, p.x, p.y, p.z, tom));
+	}
+
+	private static void teleportar(ServerPlayer p, Vec3 pos, float yaw) {
+		p.teleportTo((ServerLevel) p.level(), pos.x, pos.y, pos.z, Set.<Relative>of(), yaw, 0, false);
+	}
+
+	private static void apagarEntidade(UUID id) {
+		if (servidor == null) return;
+		Entity e = servidor.overworld().getEntity(id);
+		if (e != null) e.discard();
+	}
+}
