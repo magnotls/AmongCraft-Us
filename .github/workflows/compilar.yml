@@ -27,7 +27,7 @@ jobs:
         if: always()
         run: |
           CP=$(find ~/.gradle .gradle -name '*.jar' \( -path '*minecraft*' -o -path '*authlib*' \) | tr '\n' ':')
-          for c in net.minecraft.client.gui.screens.worldselection.WorldCreationUiState 'net.minecraft.client.gui.screens.worldselection.WorldCreationUiState$WorldTypeEntry' net.minecraft.world.entity.player.PlayerSkin net.minecraft.client.resources.DefaultPlayerSkin net.minecraft.core.ClientAsset com.mojang.authlib.GameProfile net.minecraft.world.level.levelgen.flat.FlatLevelGeneratorSettings net.minecraft.gametest.framework.GameTestHelper net.minecraft.server.level.ServerPlayer; do echo "## $c"; javap -cp "$CP" -protected -constants $c | grep -iE "WorldType|PresetList|body|texture|get\\(|name|propert|getLayers|makeMock|gameMode|teleportTo|class"; done
+          for c in net.minecraft.client.gui.screens.worldselection.WorldCreationUiState com.mojang.authlib.GameProfile net.minecraft.world.level.levelgen.flat.FlatLevelGeneratorSettings net.minecraft.gametest.framework.GameTestHelper net.minecraft.server.level.ServerPlayer; do echo "## $c"; javap -cp "$CP" -protected -constants $c | grep -iE "WorldType|PresetList|body|texture|get\\(|name|propert|getLayers|makeMock|gameMode|teleportTo|class" || true; done; javap -cp "$CP" net.minecraft.world.level.block.Blocks | grep -iE "white|cyan" | head -20 || true
       - uses: actions/upload-artifact@v7
         with:
           name: mod

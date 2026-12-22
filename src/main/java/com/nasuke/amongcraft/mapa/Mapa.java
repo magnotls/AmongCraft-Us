@@ -259,7 +259,7 @@ public final class Mapa {
 		return (switch (c) {
 			case 'o' -> Blocks.OAK_PLANKS;
 			case 's' -> Blocks.SMOOTH_STONE;
-			case 'w' -> Blocks.WHITE_CONCRETE;
+			case 'w' -> Blocks.CALCITE;
 			case 'v' -> Blocks.POLISHED_DEEPSLATE;
 			default -> Blocks.GRASS_BLOCK;
 		}).defaultBlockState();
@@ -275,10 +275,10 @@ public final class Mapa {
 			case 'e' -> Blocks.BLAST_FURNACE;
 			case 'i', 'I' -> Blocks.IRON_BLOCK;
 			case 't' -> Blocks.TARGET;
-			case 'm' -> Blocks.WHITE_WOOL;
+			case 'm' -> Blocks.SNOW_BLOCK;
 			case 'T' -> Blocks.CARTOGRAPHY_TABLE;
 			case 'r' -> Blocks.SEA_LANTERN;
-			case 'q' -> Blocks.CYAN_STAINED_GLASS;
+			case 'q' -> Blocks.PRISMARINE;
 			case 'n' -> Blocks.NOTE_BLOCK;
 			case 'k' -> Blocks.BOOKSHELF;
 			case 'c' -> Blocks.CRAFTING_TABLE;
