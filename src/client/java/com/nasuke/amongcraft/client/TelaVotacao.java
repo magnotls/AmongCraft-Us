@@ -102,7 +102,7 @@ public class TelaVotacao extends Screen {
 
 			if (c.votos() > 0) {
 				// Bolinha com o número de votos, como na cabeça do jogador.
-				int bx = x + CARTAO_L - 13, by = y - 5;
+				int bx = x + 6 + (CARTAO_A - 12), by = y - 3; // No canto do rosto, longe do nome.
 				g.fill(bx - 8, by - 1, bx + 9, by + 16, 0xFF0E0B14);
 				g.fill(bx - 7, by, bx + 8, by + 15, Desenho.AMARELO);
 				Desenho.texto(g, String.valueOf(c.votos()), bx + 0.5f, by + 3.5f, 1, 0xFF1A1200, 20);

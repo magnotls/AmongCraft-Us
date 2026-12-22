@@ -1,10 +1,21 @@
 # AmongCraft Us
 
-Mod de Among Us para Minecraft Java 26.3 (Fabric). Crie um mundo do tipo **AmongCraft Us** e o mapa já aparece.
+Mod de Among Us para Minecraft Java **26.3** (Fabric). Todos os jogadores precisam ter o mod instalado.
 
-- `/among iniciar` — começa a partida com todos que estão no mundo (mínimo 3)
-- `/among parar` — encerra a partida
-- `/among mapa` — reconstrói o mapa
-- Tecla **V** — abre o menu de votação durante a reunião
+## Como jogar
+1. Crie um mundo novo: o tipo **AmongCraft Us** já vem escolhido. O mundo é vazio e o mapa aparece sozinho.
+2. Chame os amigos (servidor ou LAN, de 3 a 12 jogadores).
+3. Digite `/among iniciar`. Cada um vê se é **TRIPULANTE** ou **IMPOSTOR**.
 
-Ajustes em `config/amongcraft.json`.
+- O impostor mata com a **Faca** (recarga de 25 s).
+- Achou um corpo? Clique nele ou toque a **Corneta do Among** perto dele.
+- O **botão vermelho** do refeitório chama uma reunião de emergência (1 por jogador).
+- Na reunião: 30 s de discussão e 45 s de votação. O menu abre sozinho (tecla **V** reabre).
+  Clique no rosto e em **VOTAR**, ou em **PULAR**. O número de votos aparece em cima da cabeça.
+- O mais votado cai na lava. Empate ou maioria pulando: ninguém sai.
+- A tripulação vence expulsando todos os impostores; o impostor vence quando sobram tantos impostores quanto tripulantes.
+
+## Comandos
+- `/among iniciar` · `/among parar` · `/among mapa` (reconstrói o mapa)
+
+Tempos e quantidade de impostores em `config/amongcraft.json`.
