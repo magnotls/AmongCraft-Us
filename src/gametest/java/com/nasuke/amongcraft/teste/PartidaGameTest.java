@@ -8,7 +8,6 @@ import java.util.UUID;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.GameType;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 
@@ -47,7 +46,7 @@ public class PartidaGameTest {
 		for (int i = 0; i < 20 * 16; i++) tick(s);
 		h.assertFalse(Partida.atacar(js.get(1), js.get(2)), "tripulante matou");
 		h.assertTrue(Partida.atacar(imp, js.get(1)), "não matou");
-		h.assertTrue(js.get(1).gameMode() == GameType.SPECTATOR, "morto não virou fantasma");
+		h.assertFalse(Partida.vivos().contains(js.get(1).getUUID()), "morto continua vivo");
 		h.assertTrue(Partida.corpos().size() == 1, "sem corpo");
 		UUID corpo = Partida.corpos().iterator().next();
 		h.assertTrue(s.overworld().getEntity(corpo) != null, "manequim do corpo não apareceu");
