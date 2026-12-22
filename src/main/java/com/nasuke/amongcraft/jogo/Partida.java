@@ -50,6 +50,7 @@ import com.nasuke.amongcraft.AmongCraft;
 import com.nasuke.amongcraft.Config;
 import com.nasuke.amongcraft.mapa.Mapa;
 import com.nasuke.amongcraft.rede.ReuniaoPayload;
+import com.nasuke.amongcraft.rede.TituloPayload;
 
 /** Uma partida: papéis, ataques, corpos, reuniões, votação, expulsão e fim. Tudo roda no servidor. */
 public final class Partida {
@@ -225,14 +226,12 @@ public final class Partida {
 				p.getInventory().setItem(0, faca);
 				p.getInventory().setItem(1, corneta());
 				List<String> parceiros = impostores.stream().filter(id -> !id.equals(p.getUUID())).map(id -> nome(jogadores.get(id))).toList();
-				titulo(p, Component.literal("IMPOSTOR").withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
-						Component.literal(parceiros.isEmpty() ? "Elimine a tripulação sem ser descoberto" : "Seu parceiro: " + String.join(", ", parceiros))
-								.withStyle(ChatFormatting.GRAY), 10, 80, 15);
+				titulo(p, "IMPOSTOR", VERMELHO, parceiros.isEmpty() ? "Elimine a tripulação sem ser descoberto"
+						: "Seu parceiro: " + String.join(", ", parceiros), CINZA, INICIO);
 			} else {
 				p.getInventory().setItem(0, corneta());
-				titulo(p, Component.literal("TRIPULANTE").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
-						Component.literal(impostores.size() == 1 ? "Há 1 impostor entre nós" : "Há " + impostores.size() + " impostores entre nós")
-								.withStyle(ChatFormatting.GRAY), 10, 80, 15);
+				titulo(p, "TRIPULANTE", CIANO, impostores.size() == 1 ? "Há 1 impostor entre nós"
+						: "Há " + impostores.size() + " impostores entre nós", CINZA, INICIO);
 			}
 		}
 
@@ -375,8 +374,7 @@ public final class Partida {
 
 		vitima.getInventory().clearContent();
 		vitima.setGameMode(GameType.SPECTATOR);
-		titulo(vitima, Component.literal("VOCÊ MORREU").withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
-				Component.literal("Agora você é um fantasma: só assista").withStyle(ChatFormatting.GRAY), 5, 60, 20);
+		titulo(vitima, "VOCÊ MORREU", VERMELHO, "Agora você é um fantasma: só assista", CINZA, 80);
 		verificarVitoria();
 		return true;
 	}
@@ -397,7 +395,7 @@ public final class Partida {
 
 		perfil.append('}');
 		Mapa.comando(servidor, String.format(Locale.ROOT,
-				"summon minecraft:mannequin %.3f %.3f %.3f {UUID:%s,Rotation:[%.1ff,0f],profile:%s,pose:\"sleeping\",immovable:1b,"
+				"summon minecraft:mannequin %.3f %.3f %.3f {UUID:%s,Rotation:[%.1ff,0f],profile:%s,pose:\"swimming\",immovable:1b,"
 						+ "hide_description:1b,Invulnerable:1b,Silent:1b,Tags:[\"acu_corpo\"]}",
 				pos.x, pos.y, pos.z, uuidNbt(id), vitima.getYRot(), perfil));
 		return id;
@@ -446,8 +444,7 @@ public final class Partida {
 		irParaOsPedestais();
 
 		for (ServerPlayer p : jogadores.values()) {
-			titulo(p, Component.literal("REUNIÃO").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD),
-					Component.literal("Por: " + chamou).withStyle(ChatFormatting.GRAY), 0, 50, 10);
+			titulo(p, "REUNIÃO", AMARELO, "Por: " + chamou, CINZA, ANUNCIO + 10);
 			if (vivos.contains(p.getUUID())) p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 35, 0, false, false, false));
 		}
 
@@ -461,8 +458,8 @@ public final class Partida {
 			placas.put(i, placa);
 			Mapa.comando(servidor, String.format(Locale.ROOT,
 					"summon minecraft:text_display %.2f %.2f %.2f {UUID:%s,Tags:[\"acu_placa\"],billboard:\"center\",text:\"\",background:0,shadow:1b,"
-							+ "transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],translation:[0f,0f,0f],scale:[2.5f,2.5f,2.5f]}}",
-					pp.x, pp.y + 2.35, pp.z, uuidNbt(placa)));
+							+ "transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],translation:[0f,0f,0f],scale:[4f,4f,4f]}}",
+					pp.x, pp.y + 2.4, pp.z, uuidNbt(placa)));
 		}
 
 		mudar(Fase.ANUNCIO, ANUNCIO);
@@ -501,22 +498,22 @@ public final class Partida {
 		List<UUID> primeiros = contagem.entrySet().stream().filter(e -> e.getValue() == maior).map(Map.Entry::getKey).toList();
 		expulso = maior > pulos && primeiros.size() == 1 ? primeiros.get(0) : null;
 
-		Component t, sub;
+		String t, sub;
+		int corSub = CINZA;
 		if (expulso == null) {
-			t = Component.literal("Ninguém foi expulso").withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD);
-			sub = Component.literal(maior == 0 && pulos == 0 ? "Ninguém votou" : maior > 0 && maior == pulos || primeiros.size() > 1 ? "Empate" : "A maioria pulou")
-					.withStyle(ChatFormatting.GRAY);
+			t = "NINGUÉM SAIU";
+			sub = maior == 0 && pulos == 0 ? "Ninguém votou" : maior > 0 && maior == pulos || primeiros.size() > 1 ? "Empate" : "A maioria pulou";
 		} else {
 			boolean era = impostores.contains(expulso);
-			t = Component.literal(nome(jogadores.get(expulso)) + " foi expulso").withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD);
-			sub = Config.get().revelar_expulso
-					? Component.literal(era ? "Era o impostor" : "Não era o impostor").withStyle(era ? ChatFormatting.RED : ChatFormatting.AQUA)
-					: Component.empty();
+			String nome = nome(jogadores.get(expulso));
+			t = nome.toUpperCase(Locale.ROOT);
+			sub = !Config.get().revelar_expulso ? nome + " foi expulso" : era ? nome + " era o impostor" : nome + " não era o impostor";
+			corSub = !Config.get().revelar_expulso ? CINZA : era ? VERMELHO : CIANO;
 			ServerPlayer p = jogadores.get(expulso);
 			if (p != null) teleportar(p, Mapa.acimaDaLava(), p.getYRot());
 		}
 
-		for (ServerPlayer p : jogadores.values()) titulo(p, t, sub, 5, RESULTADO - 20, 15);
+		for (ServerPlayer p : jogadores.values()) titulo(p, t, 0xFFFFFF, sub, corSub, RESULTADO);
 		somParaTodos(expulso == null ? "minecraft:block.note_block.bass" : "minecraft:entity.generic.burn", 1);
 		mudar(Fase.RESULTADO, RESULTADO);
 	}
@@ -539,10 +536,9 @@ public final class Partida {
 
 		venceuTripulacao = imp == 0;
 		String nomes = String.join(", ", impostores.stream().map(id -> nome(jogadores.get(id))).toList());
-		Component t = venceuTripulacao ? Component.literal("VITÓRIA DA TRIPULAÇÃO").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
-				: Component.literal("VITÓRIA DO IMPOSTOR").withStyle(ChatFormatting.RED, ChatFormatting.BOLD);
-		Component sub = Component.literal((impostores.size() == 1 ? "Impostor: " : "Impostores: ") + nomes).withStyle(ChatFormatting.GRAY);
-		for (ServerPlayer p : jogadores.values()) titulo(p, t, sub, 10, FIM - 30, 20);
+		String t = venceuTripulacao ? "TRIPULAÇÃO VENCEU" : impostores.size() == 1 ? "IMPOSTOR VENCEU" : "IMPOSTORES VENCERAM";
+		String sub = (impostores.size() == 1 ? "Impostor: " : "Impostores: ") + nomes;
+		for (ServerPlayer p : jogadores.values()) titulo(p, t, venceuTripulacao ? CIANO : VERMELHO, sub, CINZA, FIM);
 		somParaTodos("minecraft:ui.toast.challenge_complete", 1);
 		placas.values().forEach(Partida::apagarEntidade);
 		placas.clear();
@@ -610,10 +606,25 @@ public final class Partida {
 		return p == null ? "?" : p.getGameProfile().name();
 	}
 
-	private static void titulo(ServerPlayer p, Component t, Component sub, int entra, int fica, int sai) {
-		p.connection.send(new ClientboundSetTitlesAnimationPacket(entra, fica, sai));
-		p.connection.send(new ClientboundSetSubtitleTextPacket(sub));
-		p.connection.send(new ClientboundSetTitleTextPacket(t));
+	private static final int VERMELHO = 0xFF4D4D;
+	private static final int CIANO = 0x5CE1FF;
+	private static final int AMARELO = 0xFFD43B;
+	private static final int CINZA = 0xC8CDD6;
+
+	private static void titulo(ServerPlayer p, String t, int cor, String sub, int corSub, int ticks) {
+		try {
+			if (ServerPlayNetworking.canSend(p, TituloPayload.TYPE)) {
+				ServerPlayNetworking.send(p, new TituloPayload(t, cor, sub, corSub, ticks));
+				return;
+			}
+		} catch (RuntimeException e) {
+			return; // Jogador de teste sem conexão de verdade.
+		}
+
+		// Sem o mod: título comum do jogo.
+		p.connection.send(new ClientboundSetTitlesAnimationPacket(5, Math.max(10, ticks - 20), 15));
+		p.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal(sub).withColor(corSub)));
+		p.connection.send(new ClientboundSetTitleTextPacket(Component.literal(t).withColor(cor)));
 	}
 
 	private static void barra(ServerPlayer p, Component texto) {

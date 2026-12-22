@@ -88,7 +88,7 @@ public class JogoClientTest implements FabricClientGameTest {
 				v.teleportTo(-24.5, Mapa.Y + 1, -20.5);
 				exigir(Partida.atacar(eu(x), v), "não matou o boneco");
 			});
-			s.runCommand("tp @a -21.5 65 -18.5 facing -24.5 64.5 -20.5");
+			s.runCommand("tp @a -22.3 65 -18.8 facing -24.5 65 -20.5");
 			c.waitTicks(40);
 			c.takeScreenshot("07_corpo");
 
@@ -111,6 +111,11 @@ public class JogoClientTest implements FabricClientGameTest {
 			});
 			c.waitTicks(30);
 			c.takeScreenshot("10_votacao");
+			c.getInput().resizeWindow(608, 1080);
+			c.waitTicks(15);
+			c.takeScreenshot("10b_votacao_vertical");
+			c.getInput().resizeWindow(1280, 720);
+			c.waitTicks(10);
 			c.runOnClient(cliente -> TelaVotacao.votar(bonecos.get(3)));
 			c.waitTicks(30);
 			exigir(s.computeOnServer(x -> Partida.votosEm(bonecos.get(3))) == 3, "o voto pelo menu não chegou");
@@ -126,6 +131,10 @@ public class JogoClientTest implements FabricClientGameTest {
 			exigir(s.computeOnServer(x -> bonecos.get(3).equals(Partida.expulso())), "não expulsou quem tinha mais votos");
 			c.waitTicks(30);
 			c.takeScreenshot("14_expulso");
+			c.getInput().resizeWindow(608, 1080);
+			c.waitTicks(10);
+			c.takeScreenshot("14b_expulso_vertical");
+			c.getInput().resizeWindow(1280, 720);
 			s.runOnServer(x -> Partida.pular());
 			exigir(s.computeOnServer(x -> Partida.fase() == Fase.JOGO), "não voltou ao jogo");
 			s.runOnServer(x -> {

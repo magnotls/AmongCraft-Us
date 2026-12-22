@@ -14,6 +14,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 
 import com.nasuke.amongcraft.AmongCraft;
 import com.nasuke.amongcraft.rede.ReuniaoPayload;
+import com.nasuke.amongcraft.rede.TituloPayload;
 
 public class AmongCraftClient implements ClientModInitializer {
 	private static final KeyMapping.Category CATEGORIA = KeyMapping.Category.register(AmongCraft.id("geral"));
@@ -23,8 +24,13 @@ public class AmongCraftClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		ClientPlayNetworking.registerGlobalReceiver(ReuniaoPayload.TYPE, (estado, contexto) -> EstadoReuniao.receber(estado));
-		ClientPlayConnectionEvents.DISCONNECT.register((conexao, cliente) -> cliente.execute(() -> EstadoReuniao.receber(ReuniaoPayload.nenhuma())));
+		ClientPlayNetworking.registerGlobalReceiver(TituloPayload.TYPE, (titulo, contexto) -> Titulo.receber(titulo));
+		ClientPlayConnectionEvents.DISCONNECT.register((conexao, cliente) -> cliente.execute(() -> {
+			EstadoReuniao.receber(ReuniaoPayload.nenhuma());
+			Titulo.limpar();
+		}));
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, AmongCraft.id("reuniao"), Placar::desenhar);
+		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, AmongCraft.id("titulo"), Titulo::desenhar);
 
 		ClientTickEvents.END_CLIENT_TICK.register(cliente -> {
 			while (VOTAR.consumeClick()) {

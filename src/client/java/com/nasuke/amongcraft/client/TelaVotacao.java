@@ -19,14 +19,26 @@ import com.nasuke.amongcraft.rede.VotoPayload;
 
 /** Menu de votação: o rosto de cada jogador. Clicou, confirmou, votou. */
 public class TelaVotacao extends Screen {
-	private static final int COLUNAS = 4;
-	private static final int CARTAO_L = 104;
-	private static final int CARTAO_A = 40;
 	private static final int ESPACO = 6;
+	private int COLUNAS = 4;
+	private int CARTAO_L = 104;
+	private int CARTAO_A = 40;
+	private int BOTAO_L = 100;
 	private UUID escolhido;
 
 	public TelaVotacao() {
 		super(Component.literal("Votação"));
+	}
+
+	/** Cabe tudo na tela: 4, 3 ou 2 colunas e cartões mais baixos se faltar altura. */
+	private void medir() {
+		int n = Math.max(1, r().candidatos().size());
+		COLUNAS = width >= 4 * 96 + 3 * ESPACO + 12 ? 4 : width >= 3 * 96 + 2 * ESPACO + 12 ? 3 : 2;
+		CARTAO_L = Math.min(104, (width - 12 - (COLUNAS - 1) * ESPACO) / COLUNAS);
+		int linhas = (n + COLUNAS - 1) / COLUNAS;
+		int sobra = height - y0() - 40;
+		CARTAO_A = Math.max(22, Math.min(40, sobra / linhas - ESPACO));
+		BOTAO_L = Math.min(100, (width - 30) / 2);
 	}
 
 	private ReuniaoPayload r() {
@@ -52,6 +64,7 @@ public class TelaVotacao extends Screen {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
 		super.extractRenderState(g, mx, my, delta);
+		medir();
 		ReuniaoPayload r = r();
 		Placar.desenharTopo(g, r, width / 2f, 8);
 		String dica = r.fase() == Fase.DISCUSSAO ? "Conversem! A votação já vai começar"
@@ -67,10 +80,15 @@ public class TelaVotacao extends Screen {
 			boolean meu = c.id().equals(r.meuVoto());
 			int borda = c.id().equals(escolhido) || meu ? Desenho.AMARELO : emCima ? 0xFFFFFFFF : 0xFF3A4458;
 			Desenho.painel(g, x, y, CARTAO_L, CARTAO_A, c.vivo() ? 0xF01B2230 : 0xC0101218, borda);
-			Desenho.rosto(g, c.id(), x + 6, y + 6, 28, c.vivo() ? 0xFFFFFFFF : 0xFF555555);
-			Desenho.texto(g, c.nome(), x + 38 + (CARTAO_L - 44) / 2f, y + 10, 1, c.vivo() ? 0xFFFFFFFF : 0xFF777777, CARTAO_L - 44);
-			if (!c.vivo()) Desenho.texto(g, "MORTO", x + 38 + (CARTAO_L - 44) / 2f, y + 23, 0.8f, 0xFFAA4444, CARTAO_L - 44);
-			if (meu) Desenho.texto(g, "SEU VOTO", x + 38 + (CARTAO_L - 44) / 2f, y + 23, 0.8f, Desenho.AMARELO, CARTAO_L - 44);
+			int lado = CARTAO_A - 12;
+			float meio = x + lado + 10 + (CARTAO_L - lado - 14) / 2f;
+			float esp = CARTAO_L - lado - 16;
+			float ty = y + CARTAO_A / 2f - (CARTAO_A >= 34 ? 10 : 4);
+			Desenho.rosto(g, c.id(), x + 6, y + 6, lado, c.vivo() ? 0xFFFFFFFF : 0xFF555555);
+			Desenho.texto(g, c.nome(), meio, ty, 1, c.vivo() ? 0xFFFFFFFF : 0xFF777777, esp);
+			float ty2 = CARTAO_A >= 34 ? ty + 13 : ty;
+			if (!c.vivo()) Desenho.texto(g, "MORTO", meio, ty2, 0.8f, 0xFFAA4444, esp);
+			if (meu) Desenho.texto(g, "SEU VOTO", meio, ty2, 0.8f, Desenho.AMARELO, esp);
 
 			if (c.votos() > 0) {
 				// Bolinha com o número de votos, como na cabeça do jogador.
@@ -82,7 +100,7 @@ public class TelaVotacao extends Screen {
 		}
 
 		if (r.possoVotar()) {
-			botao(g, mx, my, width / 2 - 108, yBotoes(), "VOTAR", escolhido != null, 0xFF2E7D32);
+			botao(g, mx, my, width / 2 - BOTAO_L - 8, yBotoes(), "VOTAR", escolhido != null, 0xFF2E7D32);
 			botao(g, mx, my, width / 2 + 8, yBotoes(), "PULAR", true, 0xFF455A64);
 		} else if (r.meuVoto().equals(ReuniaoPayload.PULAR)) {
 			Desenho.texto(g, "Você pulou", width / 2f, yBotoes() + 6, 1.2f, Desenho.AMARELO, width);
@@ -90,9 +108,9 @@ public class TelaVotacao extends Screen {
 	}
 
 	private void botao(GuiGraphicsExtractor g, int mx, int my, int x, int y, String texto, boolean ativo, int cor) {
-		boolean emCima = ativo && mx >= x && mx < x + 100 && my >= y && my < y + 22;
-		Desenho.painel(g, x, y, 100, 22, ativo ? cor : 0xFF2A2A2A, emCima ? 0xFFFFFFFF : 0xFF0E0B14);
-		Desenho.texto(g, texto, x + 50, y + 7, 1, ativo ? 0xFFFFFFFF : 0xFF777777, 96);
+		boolean emCima = ativo && mx >= x && mx < x + BOTAO_L && my >= y && my < y + 22;
+		Desenho.painel(g, x, y, BOTAO_L, 22, ativo ? cor : 0xFF2A2A2A, emCima ? 0xFFFFFFFF : 0xFF0E0B14);
+		Desenho.texto(g, texto, x + BOTAO_L / 2f, y + 7, 1, ativo ? 0xFFFFFFFF : 0xFF777777, BOTAO_L - 4);
 	}
 
 	private boolean podeEscolher(ReuniaoPayload.Candidato c) {
@@ -101,6 +119,7 @@ public class TelaVotacao extends Screen {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent evento, boolean duplo) {
+		medir();
 		double mx = evento.x(), my = evento.y();
 		List<ReuniaoPayload.Candidato> lista = r().candidatos();
 
@@ -116,12 +135,12 @@ public class TelaVotacao extends Screen {
 		}
 
 		if (r().possoVotar() && my >= yBotoes() && my < yBotoes() + 22) {
-			if (escolhido != null && mx >= width / 2 - 108 && mx < width / 2 - 8) {
+			if (escolhido != null && mx >= width / 2 - BOTAO_L - 8 && mx < width / 2 - 8) {
 				votar(escolhido);
 				return true;
 			}
 
-			if (mx >= width / 2 + 8 && mx < width / 2 + 108) {
+			if (mx >= width / 2 + 8 && mx < width / 2 + 8 + BOTAO_L) {
 				votar(ReuniaoPayload.PULAR);
 				return true;
 			}

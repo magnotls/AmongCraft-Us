@@ -32,6 +32,7 @@ public class AmongCraft implements ModInitializer {
 		Config.carregar();
 		Mapa.carregar();
 		PayloadTypeRegistry.clientboundPlay().register(ReuniaoPayload.TYPE, ReuniaoPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(com.nasuke.amongcraft.rede.TituloPayload.TYPE, com.nasuke.amongcraft.rede.TituloPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(VotoPayload.TYPE, VotoPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(VotoPayload.TYPE, (voto, contexto) -> Partida.votar(contexto.player(), voto.alvo()));
 		Partida.registrar();

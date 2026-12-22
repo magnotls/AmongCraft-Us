@@ -217,7 +217,7 @@ public final class Mapa {
 								.setValue(ButtonBlock.FACE, AttachFace.FLOOR), FLAGS);
 					}
 					case 'f' -> {
-						coluna(m, bx, bz, Y + 1, Y + 1, Blocks.OAK_FENCE.defaultBlockState());
+						coluna(m, bx, bz, Y + 1, Y + 1, Blocks.CRIMSON_FENCE.defaultBlockState());
 						cercas.add(new BlockPos(bx, Y + 1, bz));
 					}
 					case '.' -> {

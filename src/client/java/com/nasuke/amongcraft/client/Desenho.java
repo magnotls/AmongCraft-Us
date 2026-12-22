@@ -20,6 +20,7 @@ final class Desenho {
 
 	/** Texto centrado em (x, y = topo), reduzido se não couber em {@code larguraMax}. */
 	static void texto(GuiGraphicsExtractor g, String texto, float x, float y, float escala, int cor, float larguraMax) {
+		if ((cor >>> 24) < 8 || texto.isEmpty()) return;
 		Font fonte = Minecraft.getInstance().font;
 		int largura = fonte.width(texto);
 		float e = Math.min(escala, larguraMax / Math.max(1, largura));
@@ -29,7 +30,7 @@ final class Desenho {
 
 		for (int dx = -1; dx <= 1; dx++) {
 			for (int dy = -1; dy <= 1; dy++) {
-				if (dx != 0 || dy != 0) g.text(fonte, texto, -largura / 2 + dx, dy, 0xFF0E0B14, false);
+				if (dx != 0 || dy != 0) g.text(fonte, texto, -largura / 2 + dx, dy, cor & 0xFF000000 | 0x0E0B14, false);
 			}
 		}
 
