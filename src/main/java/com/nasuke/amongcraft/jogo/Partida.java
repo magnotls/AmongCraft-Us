@@ -427,6 +427,7 @@ public final class Partida {
 		Vec3 pos;
 		final Vec3 dir;
 		double andou;
+		int idade;
 
 		FacaVoando(UUID entidade, UUID dono, Vec3 pos, Vec3 dir) {
 			this.entidade = entidade;
@@ -458,7 +459,7 @@ public final class Partida {
 		float pitch = (float) -Math.toDegrees(Math.asin(dir.y));
 		Mapa.comando(servidor, String.format(Locale.ROOT,
 				"summon minecraft:item_display %.3f %.3f %.3f {UUID:%s,Rotation:[%.1ff,%.1ff],teleport_duration:2,brightness:{sky:15,block:15},item:{id:\"minecraft:iron_sword\",count:1},"
-						+ "item_display:\"fixed\",transformation:{left_rotation:[0f,0.7071f,0f,0.7071f],right_rotation:[0f,0f,-0.9239f,0.3827f],"
+						+ "item_display:\"fixed\",interpolation_duration:1,transformation:{left_rotation:[0f,0.3827f,0f,0.9239f],right_rotation:[0f,0f,-0.9239f,0.3827f],"
 						+ "translation:[0f,0f,0f],scale:[0.9f,0.9f,0.9f]},Tags:[\"acu_faca\"]}",
 				inicio.x, inicio.y, inicio.z, uuidNbt(faca), yaw, pitch));
 		facas.add(new FacaVoando(faca, id, inicio, dir));
@@ -506,6 +507,12 @@ public final class Partida {
 			} else {
 				Entity e = mundo.getEntity(f.entidade);
 				if (e != null) e.teleportTo(f.pos.x, f.pos.y, f.pos.z);
+				// Gira no ar, de ponta a ponta.
+				double ang = Math.toRadians(-135 - 70 * ++f.idade) / 2;
+				Mapa.comando(servidor, String.format(Locale.ROOT,
+						"data merge entity %s {start_interpolation:0,interpolation_duration:1,transformation:{left_rotation:[0f,0.3827f,0f,0.9239f],"
+								+ "right_rotation:[0f,0f,%.4ff,%.4ff],translation:[0f,0f,0f],scale:[0.9f,0.9f,0.9f]}}",
+						f.entidade, Math.sin(ang), Math.cos(ang)));
 				Mapa.comando(servidor, String.format(Locale.ROOT, "particle minecraft:crit %.2f %.2f %.2f 0 0 0 0 1 force", f.pos.x, f.pos.y, f.pos.z));
 			}
 		}
