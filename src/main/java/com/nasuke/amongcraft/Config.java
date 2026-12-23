@@ -15,7 +15,7 @@ public class Config {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static Config atual = new Config();
 
-	public int versao = 2;
+	public int versao = 3;
 	/** 0 = automático: 1 impostor até 7 jogadores, 2 a partir de 8. */
 	public int impostores = 0;
 	/** Tempo para o impostor poder matar de novo. */
@@ -33,6 +33,19 @@ public class Config {
 	/** Ao expulsar alguém, diz se ele era ou não o impostor. */
 	public boolean revelar_expulso = true;
 	public int minimo_jogadores = 3;
+	/** Puzzles: tempo para chegar ao puzzle, para fazer e de descanso depois de completar. */
+	public double puzzle_chegar_segundos = 60;
+	public double puzzle_fazer_segundos = 30;
+	public double puzzle_descanso_segundos = 30;
+	/** Depois de perder um puzzle (chegou tarde ou não terminou), quanto tempo até o próximo. */
+	public double puzzle_pausa_depois_de_falhar_segundos = 10;
+	/** Corações perdidos por erro (choque) e por puzzle perdido. */
+	public double coracoes_por_erro = 1;
+	public double coracoes_por_falha = 3;
+	/** Recarga da ventilação do impostor. */
+	public double recarga_ventilacao_segundos = 10;
+	/** Quanto tempo a faca jogada fica presa na parede (só enfeite). */
+	public double faca_na_parede_segundos = 30;
 
 	public static Config get() {
 		return atual;

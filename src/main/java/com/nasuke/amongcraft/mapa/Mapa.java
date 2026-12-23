@@ -44,6 +44,15 @@ public final class Mapa {
 	public record Nome(String texto, double x, double z) {
 	}
 
+	/** Um ponto com nome de sala: bloco do puzzle ou saída de ventilação. */
+	public record Ponto(String sala, BlockPos pos) {
+	}
+
+	private static final List<Nome> ESTACOES_TXT = new ArrayList<>();
+	private static final List<Nome> VENTILACOES_TXT = new ArrayList<>();
+	private static final List<Ponto> ESTACOES = new ArrayList<>();
+	private static final List<Ponto> VENTILACOES = new ArrayList<>();
+
 	private Mapa() {
 	}
 
@@ -62,9 +71,10 @@ public final class Mapa {
 					pisoL.add(linha);
 				} else if (secao.equals("[objetos]")) {
 					objL.add(linha);
-				} else if (secao.equals("[nomes]") && !linha.isBlank()) {
+				} else if (!linha.isBlank() && (secao.equals("[nomes]") || secao.equals("[estacoes]") || secao.equals("[ventilacoes]"))) {
 					String[] p = linha.split(";");
-					NOMES.add(new Nome(p[0], Double.parseDouble(p[1]), Double.parseDouble(p[2])));
+					Nome n = new Nome(p[0], Double.parseDouble(p[1]), Double.parseDouble(p[2]));
+					(secao.equals("[nomes]") ? NOMES : secao.equals("[estacoes]") ? ESTACOES_TXT : VENTILACOES_TXT).add(n);
 				}
 			}
 
@@ -95,6 +105,9 @@ public final class Mapa {
 				if (objetos[z][x] == 'E') botao = new BlockPos(mx(x), Y + 2, mz(z));
 			}
 		}
+
+		for (Nome n : ESTACOES_TXT) ESTACOES.add(new Ponto(n.texto(), new BlockPos(mx((int) n.x()), Y + 1, mz((int) n.z()))));
+		for (Nome n : VENTILACOES_TXT) VENTILACOES.add(new Ponto(n.texto(), new BlockPos(mx((int) n.x()), Y + 1, mz((int) n.z()))));
 
 		// Em volta do poço, no sentido do relógio a partir do norte.
 		PEDESTAIS.sort(Comparator.comparingDouble(p -> Math.atan2(p.x - 0.5, -(p.z - 0.5))));
@@ -136,6 +149,20 @@ public final class Mapa {
 	/** Bem em cima do poço de lava: dali o expulso cai. */
 	public static Vec3 acimaDaLava() {
 		return new Vec3(0.5, Y + 5, 0.5);
+	}
+
+	/** O bloco de puzzle de cada sala. */
+	public static List<Ponto> estacoes() {
+		return ESTACOES;
+	}
+
+	public static Ponto estacao(String sala) {
+		for (Ponto p : ESTACOES) if (p.sala().equals(sala)) return p;
+		return null;
+	}
+
+	public static List<Ponto> ventilacoes() {
+		return VENTILACOES;
 	}
 
 	public static List<Nome> nomes() {
@@ -220,6 +247,8 @@ public final class Mapa {
 						coluna(m, bx, bz, Y + 1, Y + 1, Blocks.CRIMSON_FENCE.defaultBlockState());
 						cercas.add(new BlockPos(bx, Y + 1, bz));
 					}
+					case 'Z' -> coluna(m, bx, bz, Y + 1, Y + 1, Blocks.LODESTONE.defaultBlockState());
+					case 'V' -> coluna(m, bx, bz, Y + 1, Y + 1, Blocks.IRON_TRAPDOOR.defaultBlockState());
 					case 'U' -> {
 						// Poste de luz: cerca com lanterna em cima.
 						coluna(m, bx, bz, Y + 1, Y + 1, Blocks.CRIMSON_FENCE.defaultBlockState());

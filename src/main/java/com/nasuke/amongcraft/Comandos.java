@@ -2,6 +2,7 @@ package com.nasuke.amongcraft;
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
@@ -33,6 +34,20 @@ public final class Comandos {
 							Partida.iniciar(servidor, todos, java.util.Set.of());
 							return 1;
 						}))
+						.then(Commands.literal("impostor")
+								.then(Commands.literal("aleatorio").executes(c -> {
+									Partida.definirProximosImpostores(java.util.List.of());
+									c.getSource().sendSuccess(() -> Component.literal(PREFIXO + "Próxima partida: impostor sorteado."), false);
+									return 1;
+								}))
+								.then(Commands.argument("jogadores", EntityArgument.players()).executes(c -> {
+									var escolhidos = EntityArgument.getPlayers(c, "jogadores");
+									Partida.definirProximosImpostores(escolhidos.stream().map(ServerPlayer::getUUID).toList());
+									String nomes = String.join(", ", escolhidos.stream().map(j -> j.getGameProfile().name()).toList());
+									// Só quem digitou vê a mensagem: os outros não descobrem.
+									c.getSource().sendSuccess(() -> Component.literal(PREFIXO + "Na próxima partida o impostor será: " + nomes), false);
+									return 1;
+								})))
 						.then(Commands.literal("parar").executes(c -> {
 							boolean havia = Partida.rodando();
 							Partida.encerrar(c.getSource().getServer());

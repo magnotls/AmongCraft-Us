@@ -50,6 +50,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import com.nasuke.amongcraft.AmongCraft;
 import com.nasuke.amongcraft.Config;
 import com.nasuke.amongcraft.mapa.Mapa;
+import com.nasuke.amongcraft.rede.Pacotes;
 import com.nasuke.amongcraft.rede.ReuniaoPayload;
 import com.nasuke.amongcraft.rede.TituloPayload;
 
@@ -73,6 +74,12 @@ public final class Partida {
 	private static final Map<UUID, Integer> recarga = new HashMap<>();
 	private static final Map<UUID, Integer> recargaArremesso = new HashMap<>();
 	private static final List<FacaVoando> facas = new ArrayList<>();
+	/** Facas presas na parede (só enfeite), com o tempo que falta para sumir. */
+	private static final List<FacaVoando> presas = new ArrayList<>();
+	/** Corpo → faca espetada nas costas. */
+	private static final Map<UUID, UUID> facaNasCostas = new HashMap<>();
+	/** Escolhidos com /among impostor para a próxima partida. */
+	private static final Set<UUID> proximosImpostores = new HashSet<>();
 	private static final Map<UUID, Integer> emergencias = new HashMap<>();
 	/** Entidade do corpo → posição. */
 	private static final Map<UUID, Vec3> corpos = new HashMap<>();
@@ -114,6 +121,7 @@ public final class Partida {
 			if (!rodando() || !jogadores.containsKey(id)) return;
 			if (votos.containsKey(id)) votos.remove(id);
 			vivos.remove(id);
+			Tarefas.morreu(id);
 			if (fase == Fase.JOGO) verificarVitoria();
 		});
 		// Ninguém se machuca: só morre quem o impostor pega.
@@ -147,7 +155,9 @@ public final class Partida {
 			return InteractionResult.PASS;
 		});
 		UseBlockCallback.EVENT.register((p, mundo, mao, acerto) -> {
-			if (!mundo.isClientSide() && p instanceof ServerPlayer j && acerto.getBlockPos().equals(Mapa.botao())) emergencia(j);
+			if (mundo.isClientSide() || !(p instanceof ServerPlayer j)) return InteractionResult.PASS;
+			if (acerto.getBlockPos().equals(Mapa.botao())) emergencia(j);
+			if (Tarefas.clicou(j, acerto.getBlockPos()) || Ventilacao.clicou(j, acerto.getBlockPos())) return InteractionResult.SUCCESS;
 			return InteractionResult.PASS;
 		});
 	}
@@ -226,10 +236,14 @@ public final class Partida {
 		// Impostores: os forçados (testes) ou sorteados.
 		int quantos = Config.get().impostores > 0 ? Config.get().impostores : (max >= 8 ? 2 : 1);
 		quantos = Math.max(1, Math.min(quantos, (max - 1) / 2));
-		for (UUID id : forcarImpostores) if (jogadores.containsKey(id)) impostores.add(id);
+		Set<UUID> escolhidos = new HashSet<>(forcarImpostores.isEmpty() ? proximosImpostores : forcarImpostores);
+		escolhidos.retainAll(jogadores.keySet());
+		proximosImpostores.clear();
+		impostores.addAll(escolhidos);
 		List<UUID> ordem = new ArrayList<>(jogadores.keySet());
 		Collections.shuffle(ordem, new java.util.Random(sorte.nextLong()));
-		for (UUID id : ordem) if (impostores.size() < quantos && forcarImpostores.isEmpty()) impostores.add(id);
+		for (UUID id : ordem) if (impostores.size() < quantos && escolhidos.isEmpty()) impostores.add(id);
+		Tarefas.iniciar(ordem.stream().filter(id -> !impostores.contains(id)).toList(), sorte);
 
 		for (ServerPlayer p : jogadores.values()) {
 			p.setGameMode(GameType.ADVENTURE);
@@ -286,8 +300,9 @@ public final class Partida {
 
 	private static void limpar() {
 		if (servidor != null) {
-			corpos.keySet().forEach(Partida::apagarEntidade);
+			apagarCorpos();
 			placas.values().forEach(Partida::apagarEntidade);
+			presas.forEach(f -> apagarEntidade(f.entidade));
 		}
 		fase = Fase.PARADA;
 		restam = 0;
@@ -297,6 +312,9 @@ public final class Partida {
 		vivos.clear();
 		recarga.clear();
 		recargaArremesso.clear();
+		presas.clear();
+		Tarefas.limpar();
+		Ventilacao.limpar();
 		facas.forEach(f -> apagarEntidade(f.entidade));
 		facas.clear();
 		emergencias.clear();
@@ -312,6 +330,40 @@ public final class Partida {
 		if (p.gameMode() == GameType.SURVIVAL || p.gameMode() == GameType.SPECTATOR) p.setGameMode(GameType.ADVENTURE);
 		Vec3 s = Mapa.saguao();
 		teleportar(p, s, 180);
+		p.setHealth(p.getMaxHealth());
+		mandar(p, Pacotes.Tarefa.nenhuma());
+	}
+
+	/** /among impostor: quem será impostor na próxima partida (vazio = sorteio). */
+	public static void definirProximosImpostores(Collection<UUID> ids) {
+		proximosImpostores.clear();
+		proximosImpostores.addAll(ids);
+	}
+
+	public static Set<UUID> proximosImpostores() {
+		return Collections.unmodifiableSet(proximosImpostores);
+	}
+
+	public static ServerPlayer jogador(UUID id) {
+		return jogadores.get(id);
+	}
+
+	public static MinecraftServer servidor() {
+		return servidor;
+	}
+
+	/** Manda uma mensagem do mod (ignora jogadores de teste sem conexão). */
+	public static void mandar(ServerPlayer p, net.minecraft.network.protocol.common.custom.CustomPacketPayload pacote) {
+		try {
+			if (ServerPlayNetworking.canSend(p, pacote.type())) ServerPlayNetworking.send(p, pacote);
+		} catch (RuntimeException e) {
+			// Jogador de teste.
+		}
+	}
+
+	/** Som só para um jogador. */
+	public static void som(ServerPlayer p, String som, float tom) {
+		Mapa.comando(servidor, String.format(Locale.ROOT, "execute as %s at @s run playsound %s master @s ~ ~ ~ 1 %.2f", p.getUUID(), som, tom));
 	}
 
 	// ---------------------------------------------------------------- o jogo
@@ -321,6 +373,7 @@ public final class Partida {
 		servidor = s;
 		if (s.getTickCount() % 20 == 0) Ambiente.segundo(s);
 		if (fase == Fase.PARADA) return;
+		facasPresas();
 
 		switch (fase) {
 			case JOGO -> {
@@ -328,6 +381,8 @@ public final class Partida {
 				recargaArremesso.replaceAll((id, t) -> Math.max(0, t - 1));
 				voarFacas();
 				devolverDaMaoSecundaria();
+				Tarefas.tick(s);
+				Ventilacao.tick();
 				if (s.getTickCount() % 10 == 0) avisarImpostores();
 			}
 			case INICIO, ANUNCIO, VOTACAO -> prender();
@@ -402,21 +457,70 @@ public final class Partida {
 		if (!atacante.getMainHandItem().is(Items.IRON_SWORD) || recarga.getOrDefault(a, 0) > 0) return false;
 
 		recarga.put(a, Config.ticks(Config.get().recarga_ataque_segundos));
-		matar(vitima);
+		matar(vitima, Causa.FACA);
 		return true;
 	}
 
-	private static void matar(ServerPlayer vitima) {
+	/** Do que o jogador morreu. Os outros só veem o corpo: a não ser a faca nas costas, não dá para saber. */
+	public enum Causa { FACA, ARREMESSO, PUZZLE }
+
+	private static void matar(ServerPlayer vitima, Causa causa) {
 		vivos.remove(vitima.getUUID());
+		Tarefas.morreu(vitima.getUUID());
 		Vec3 pos = new Vec3(vitima.getX(), Math.floor(vitima.getY() + 0.01), vitima.getZ());
-		corpos.put(criarCorpo(vitima, pos), pos);
-		som(pos, "minecraft:entity.player.attack.crit", 1);
+		UUID corpo = criarCorpo(vitima, pos);
+		corpos.put(corpo, pos);
+		if (causa == Causa.ARREMESSO) facaNasCostas.put(corpo, criarFacaNasCostas(pos, vitima.getYRot()));
+		if (causa != Causa.PUZZLE) som(pos, "minecraft:entity.player.attack.crit", 1);
 		som(pos, "minecraft:entity.player.hurt", 0.8f);
 
 		vitima.getInventory().clearContent();
 		vitima.setGameMode(GameType.SPECTATOR);
-		titulo(vitima, "VOCÊ MORREU", VERMELHO, "Agora você é um fantasma: só assista", CINZA, 80);
+		titulo(vitima, "VOCÊ MORREU", VERMELHO, causa == Causa.PUZZLE ? "Seus corações acabaram: agora você é um fantasma"
+				: "Agora você é um fantasma: só assista", CINZA, 80);
 		verificarVitoria();
+	}
+
+	/** Choque ou puzzle perdido: tira corações. Se acabarem, morre como se fosse pelo impostor (fica o corpo). */
+	public static void ferir(ServerPlayer p, double coracoes) {
+		if (!vivos.contains(p.getUUID()) || fase != Fase.JOGO) return;
+		float dano = (float) (coracoes * 2);
+
+		if (p.getHealth() - dano <= 0.01f) {
+			matar(p, Causa.PUZZLE);
+			return;
+		}
+
+		p.setHealth(p.getHealth() - dano);
+		p.connection.send(new net.minecraft.network.protocol.game.ClientboundHurtAnimationPacket(p));
+		som(p, "minecraft:entity.player.hurt", 1);
+	}
+
+	/** A faca espetada nas costas de quem morreu pela faca voadora. Some junto com o corpo. */
+	private static UUID criarFacaNasCostas(Vec3 pos, float yaw) {
+		UUID id = UUID.randomUUID();
+		Mapa.comando(servidor, String.format(Locale.ROOT,
+				"summon minecraft:item_display %.3f %.3f %.3f {UUID:%s,Rotation:[%.1ff,0f],brightness:{sky:15,block:15},"
+						+ "item:{id:\"minecraft:iron_sword\",count:1},item_display:\"fixed\",Tags:[\"acu_faca\"],"
+						+ "transformation:{left_rotation:[0f,0.7071f,0f,0.7071f],right_rotation:[0f,0f,0.9239f,0.3827f],translation:[0f,0f,0f],scale:[0.8f,0.8f,0.8f]}}",
+				pos.x, pos.y + 0.75, pos.z, uuidNbt(id), yaw));
+		return id;
+	}
+
+	private static void apagarCorpos() {
+		corpos.keySet().forEach(Partida::apagarEntidade);
+		facaNasCostas.values().forEach(Partida::apagarEntidade);
+		corpos.clear();
+		facaNasCostas.clear();
+	}
+
+	/** O corpo foi morto pela faca voadora? (para os testes) */
+	public static boolean temFacaNasCostas(UUID corpo) {
+		return facaNasCostas.containsKey(corpo);
+	}
+
+	public static int facasNaParede() {
+		return presas.size();
 	}
 
 	// ---------------------------------------------------------------- faca de arremesso
@@ -438,7 +542,7 @@ public final class Partida {
 	}
 
 	private static final double VELOCIDADE_FACA = 1.6;
-	private static final double ALCANCE_FACA = 40;
+	private static final double ALCANCE_FACA = 200;
 
 	/** O impostor clicou com o botão direito segurando a faca. @return se jogou */
 	public static boolean arremessar(ServerPlayer p) {
@@ -467,6 +571,15 @@ public final class Partida {
 		return true;
 	}
 
+	private static void facasPresas() {
+		for (var it = presas.iterator(); it.hasNext();) {
+			FacaVoando f = it.next();
+			if (--f.andou > 0) continue;
+			apagarEntidade(f.entidade);
+			it.remove();
+		}
+	}
+
 	private static void voarFacas() {
 		ServerLevel mundo = servidor.overworld();
 
@@ -488,7 +601,7 @@ public final class Partida {
 
 					if (alvo != null && alvo.getBoundingBox().inflate(0.3).contains(f.pos)) {
 						som(f.pos, "minecraft:item.trident.hit", 1);
-						matar(alvo);
+						matar(alvo, Causa.ARREMESSO);
 						parou = true;
 						break;
 					}
@@ -497,11 +610,20 @@ public final class Partida {
 				if (!parou && (bateu || f.andou > ALCANCE_FACA)) {
 					som(f.pos, "minecraft:item.trident.hit_ground", 1.2f);
 					parou = true;
+
+					if (bateu) {
+						// Fica espetada na parede por um tempo.
+						f.pos = f.pos.subtract(f.dir.scale(0.35));
+						Entity e = mundo.getEntity(f.entidade);
+						if (e != null) e.teleportTo(f.pos.x, f.pos.y, f.pos.z);
+						f.andou = Config.ticks(Config.get().faca_na_parede_segundos);
+						presas.add(f);
+					}
 				}
 			}
 
 			if (parou || fase != Fase.JOGO) {
-				apagarEntidade(f.entidade);
+				if (!presas.contains(f)) apagarEntidade(f.entidade);
 				it.remove();
 				if (fase != Fase.JOGO) return;
 			} else {
@@ -590,8 +712,8 @@ public final class Partida {
 
 	private static void comecarReuniao(ServerPlayer quem) {
 		chamou = nome(quem);
-		corpos.keySet().forEach(Partida::apagarEntidade);
-		corpos.clear();
+		apagarCorpos();
+		Tarefas.reuniao();
 		votos.clear();
 		expulso = null;
 		irParaOsPedestais();
@@ -780,7 +902,7 @@ public final class Partida {
 		p.connection.send(new ClientboundSetTitleTextPacket(Component.literal(t).withColor(cor)));
 	}
 
-	private static void barra(ServerPlayer p, Component texto) {
+	public static void barra(ServerPlayer p, Component texto) {
 		p.connection.send(new ClientboundSetActionBarTextPacket(texto));
 	}
 
@@ -792,7 +914,7 @@ public final class Partida {
 		Mapa.comando(servidor, String.format(Locale.ROOT, "playsound %s player @a %.2f %.2f %.2f 1 %.2f", som, p.x, p.y, p.z, tom));
 	}
 
-	private static void teleportar(ServerPlayer p, Vec3 pos, float yaw) {
+	public static void teleportar(ServerPlayer p, Vec3 pos, float yaw) {
 		p.teleportTo((ServerLevel) p.level(), pos.x, pos.y, pos.z, Set.<Relative>of(), yaw, 0, false);
 	}
 

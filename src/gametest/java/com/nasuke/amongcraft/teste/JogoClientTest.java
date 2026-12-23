@@ -33,6 +33,7 @@ public class JogoClientTest implements FabricClientGameTest {
 
 	@Override
 	public void runTest(ClientGameTestContext c) {
+		com.nasuke.amongcraft.Config.get().puzzle_chegar_segundos = 100000; // Os bonecos não fazem puzzles.
 		c.getInput().resizeWindow(1280, 720);
 		c.runOnClient(cliente -> {
 			cliente.options.guiScale().set(3);
@@ -107,6 +108,40 @@ public class JogoClientTest implements FabricClientGameTest {
 			c.waitTicks(20);
 			exigir(s.computeOnServer(x -> !Partida.vivos().contains(bonecos.get(4))), "a faca não acertou o boneco");
 			c.takeScreenshot("07b_faca_acertou");
+			exigir(s.computeOnServer(x -> Partida.corpos().stream().anyMatch(Partida::temFacaNasCostas)), "sem faca nas costas");
+			s.runCommand("tp @a -11.2 65 -4.8 facing -12.5 65 -1.5");
+			c.waitTicks(15);
+			c.takeScreenshot("07c_faca_nas_costas");
+			// Faca na parede
+			s.runOnServer(x -> {
+				for (int i = 0; i < 20 * 61; i++) Partida.tickDeTeste(x);
+			});
+			s.runCommand("tp @a -12.5 65 -9.5 facing -20 65 -9.5");
+			c.waitTicks(10);
+			s.runOnServer(x -> exigir(Partida.arremessar(eu(x)), "não jogou a segunda faca"));
+			c.waitTicks(10);
+			exigir(s.computeOnServer(x -> Partida.facasNaParede()) == 1, "a faca não ficou na parede");
+			s.runCommand("tp @a -12.5 65 -11.5 facing -15 66.2 -9.5");
+			c.waitTicks(10);
+			c.takeScreenshot("07d_faca_na_parede");
+			// Ventilação
+			var v0 = Mapa.ventilacoes().get(0).pos();
+			var v3 = Mapa.ventilacoes().get(3).pos();
+			s.runCommand(String.format(java.util.Locale.ROOT, "tp @a %.1f %.1f %.1f facing %d 65 %d", v0.getX() + 1.5, v0.getY() + 0.0, v0.getZ() + 0.5, v0.getX(), v0.getZ()));
+			c.waitTicks(10);
+			c.takeScreenshot("07e_alcapao_ventilacao");
+			s.runOnServer(x -> exigir(com.nasuke.amongcraft.jogo.Ventilacao.clicou(eu(x), v0), "não reconheceu a ventilação"));
+			s.runCommand(String.format(java.util.Locale.ROOT, "tp @a %.1f %.1f %.1f", v0.getX() + 0.5, v0.getY() + 0.2, v0.getZ() + 0.5));
+			c.waitFor(cliente -> cliente.gui.screen() instanceof com.nasuke.amongcraft.client.TelaVentilacao, 100);
+			c.waitTicks(5);
+			c.takeScreenshot("07f_menu_ventilacao");
+			c.runOnClient(cliente -> {
+				net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new com.nasuke.amongcraft.rede.Pacotes.UsarVentilacao(3));
+				cliente.gui.setScreen(null);
+			});
+			c.waitTicks(20);
+			exigir(s.computeOnServer(x -> eu(x).position().distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(v3)) < 2), "não saiu na ventilação escolhida");
+			c.takeScreenshot("07g_saiu_na_ventilacao");
 			s.runOnServer(x -> {
 				ServerPlayer v = boneco(x, 0);
 				v.teleportTo(-24.5, Mapa.Y + 1, -20.5);
@@ -172,6 +207,31 @@ public class JogoClientTest implements FabricClientGameTest {
 			c.waitTicks(25);
 			c.takeScreenshot("15_vitoria");
 			s.runOnServer(x -> Partida.encerrar(x));
+			c.waitTicks(10);
+
+			// O aviso de puzzle no alto da tela
+			var est = Mapa.estacao("ELÉTRICA").pos();
+			c.runOnClient(cliente -> com.nasuke.amongcraft.client.EstadoTarefa.receber(
+					new com.nasuke.amongcraft.rede.Pacotes.Tarefa(1, com.nasuke.amongcraft.jogo.Puzzle.FIOS.ordinal(), est.getX(), est.getY(), est.getZ(), 42)));
+			c.waitTicks(5);
+			c.takeScreenshot("16_aviso_puzzle");
+			c.runOnClient(cliente -> com.nasuke.amongcraft.client.EstadoTarefa.receber(com.nasuke.amongcraft.rede.Pacotes.Tarefa.nenhuma()));
+
+			// Os 11 puzzles
+			for (var pz : com.nasuke.amongcraft.jogo.Puzzle.values()) {
+				c.runOnClient(cliente -> {
+					var tela = new com.nasuke.amongcraft.client.TelaPuzzle(pz, 42);
+					tela.deMentira = true;
+					cliente.gui.setScreen(tela);
+				});
+				c.waitTicks(pz == com.nasuke.amongcraft.jogo.Puzzle.SEQUENCIA ? 22 : 5);
+				c.takeScreenshot("17_puzzle_" + pz.name().toLowerCase(java.util.Locale.ROOT));
+			}
+			c.getInput().resizeWindow(608, 1080);
+			c.waitTicks(10);
+			c.takeScreenshot("18_puzzle_vertical");
+			c.getInput().resizeWindow(1280, 720);
+			c.runOnClient(cliente -> cliente.gui.setScreen(null));
 			System.out.println("TESTE|tudo certo");
 		}
 	}
