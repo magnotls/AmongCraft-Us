@@ -452,12 +452,12 @@ public final class Partida {
 
 		recargaArremesso.put(id, Config.ticks(Config.get().recarga_arremesso_segundos));
 		Vec3 dir = p.getLookAngle().normalize();
-		Vec3 inicio = p.getEyePosition().add(dir.scale(0.5)).add(0, -0.15, 0);
+		Vec3 inicio = p.getEyePosition().add(dir.scale(1.2)).add(0, -0.25, 0);
 		UUID faca = UUID.randomUUID();
 		float yaw = (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
 		float pitch = (float) -Math.toDegrees(Math.asin(dir.y));
 		Mapa.comando(servidor, String.format(Locale.ROOT,
-				"summon minecraft:item_display %.3f %.3f %.3f {UUID:%s,Rotation:[%.1ff,%.1ff],teleport_duration:1,item:{id:\"minecraft:iron_sword\",count:1},"
+				"summon minecraft:item_display %.3f %.3f %.3f {UUID:%s,Rotation:[%.1ff,%.1ff],teleport_duration:2,brightness:{sky:15,block:15},item:{id:\"minecraft:iron_sword\",count:1},"
 						+ "item_display:\"fixed\",transformation:{left_rotation:[0f,0.7071f,0f,0.7071f],right_rotation:[0f,0f,-0.9239f,0.3827f],"
 						+ "translation:[0f,0f,0f],scale:[0.9f,0.9f,0.9f]},Tags:[\"acu_faca\"]}",
 				inicio.x, inicio.y, inicio.z, uuidNbt(faca), yaw, pitch));

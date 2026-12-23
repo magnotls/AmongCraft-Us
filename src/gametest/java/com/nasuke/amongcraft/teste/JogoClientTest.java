@@ -100,8 +100,10 @@ public class JogoClientTest implements FabricClientGameTest {
 						+ " caixa " + boneco(x, 4).getBoundingBox() + " vivos " + Partida.vivos().contains(bonecos.get(4)));
 				exigir(Partida.arremessar(eu(x)), "não jogou a faca");
 			});
-			c.waitTicks(2);
-			c.takeScreenshot("07a_faca_voando");
+			c.waitTicks(1);
+			c.takeScreenshot("07a_faca_voando_1");
+			c.waitTicks(1);
+			c.takeScreenshot("07a_faca_voando_2");
 			c.waitTicks(20);
 			exigir(s.computeOnServer(x -> !Partida.vivos().contains(bonecos.get(4))), "a faca não acertou o boneco");
 			c.takeScreenshot("07b_faca_acertou");
