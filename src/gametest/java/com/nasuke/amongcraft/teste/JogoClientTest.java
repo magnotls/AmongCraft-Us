@@ -29,6 +29,7 @@ public class JogoClientTest implements FabricClientGameTest {
 	private static final String[] NOMES = {"Bia_Teste", "Caio_Teste", "Duda_Teste", "Enzo_Teste", "Lia_Teste"};
 	private static String tipoEscolhido = "?";
 	private static final List<UUID> bonecos = new ArrayList<>();
+	private static final List<ServerPlayer> bonecosP = new ArrayList<>();
 
 	@Override
 	public void runTest(ClientGameTestContext c) {
@@ -70,10 +71,12 @@ public class JogoClientTest implements FabricClientGameTest {
 			// Partida: o jogador de verdade é o impostor, com 5 bonecos de tripulantes
 			s.runOnServer(x -> {
 				bonecos.clear();
+				bonecosP.clear();
 				List<ServerPlayer> todos = new ArrayList<>(x.getPlayerList().getPlayers());
 				for (String n : NOMES) {
 					FakePlayer f = FakePlayer.get(x.overworld(), new GameProfile(UUID.nameUUIDFromBytes(n.getBytes()), n));
 					bonecos.add(f.getUUID());
+					bonecosP.add(f);
 					todos.add(f);
 				}
 				Partida.iniciar(x, todos, Set.of(eu(x).getUUID()));
@@ -171,7 +174,7 @@ public class JogoClientTest implements FabricClientGameTest {
 	}
 
 	private static ServerPlayer boneco(MinecraftServer x, int i) {
-		return FakePlayer.get(x.overworld(), new GameProfile(bonecos.get(i), NOMES[i]));
+		return bonecosP.get(i);
 	}
 
 	private static void exigir(boolean ok, String erro) {
