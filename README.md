@@ -13,10 +13,15 @@ Mod de Among Us para Minecraft Java **26.3** (Fabric). Todos os jogadores precis
 - O **botão vermelho** do refeitório chama uma reunião de emergência (1 por jogador).
 - A reunião dura 60 s e já dá para votar desde o começo; se todos votarem, acaba antes. O menu abre sozinho (tecla **F** reabre).
   Clique no rosto e em **VOTAR**, ou em **PULAR**. O número de votos aparece em cima da cabeça.
+- **Puzzles:** cada tripulante recebe um puzzle numa sala (aviso no alto da tela e brilho no bloco). Nunca dois jogadores na mesma sala.
+  1 minuto para chegar e 30 s para fazer. Errar = choque (-1 coração); chegar tarde ou não terminar = -3 corações. Coração perdido não volta; zerou, morreu.
+  Depois de completar, 30 s de descanso.
+- **Ventilação:** o impostor clica no alçapão de ferro e escolhe a saída (recarga de 10 s).
 - O mais votado cai na lava. Empate ou maioria pulando: ninguém sai.
 - A tripulação vence expulsando todos os impostores; o impostor vence quando sobram tantos impostores quanto tripulantes.
 
 ## Comandos
 - `/among iniciar` · `/among parar` · `/among mapa` (reconstrói o mapa)
+- `/among impostor <jogador>` — escolhe o impostor da próxima partida (só quem digitou vê) · `/among impostor aleatorio` volta ao sorteio
 
 Tempos e quantidade de impostores em `config/amongcraft.json`.
