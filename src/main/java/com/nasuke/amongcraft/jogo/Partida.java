@@ -620,7 +620,7 @@ public final class Partida {
 		if (!alvo.equals(ReuniaoPayload.PULAR)) atualizarPlaca(alvo);
 		somParaTodos("minecraft:block.note_block.hat", 1.6f);
 		// Todos votaram: acaba logo.
-		if (votos.size() >= vivos.size()) restam = Math.min(restam, 30);
+		if (votos.size() >= vivos.size()) restam = Math.min(restam, 60);
 		enviarTodos();
 		return true;
 	}
