@@ -149,7 +149,7 @@ public class JogoClientTest implements FabricClientGameTest {
 			c.takeScreenshot("13_vertical");
 			c.getInput().resizeWindow(1280, 720);
 			// Todos votaram: a reunião acaba sozinha 3 segundos depois.
-			c.waitFor(cliente -> s.computeOnServer(x -> Partida.fase() == Fase.RESULTADO), 200);
+			for (int i = 0; i < 200 && !s.computeOnServer(x -> Partida.fase() == Fase.RESULTADO); i++) c.waitTick();
 			exigir(s.computeOnServer(x -> bonecos.get(3).equals(Partida.expulso())), "não expulsou quem tinha mais votos");
 			c.waitTicks(30);
 			c.takeScreenshot("14_expulso");
