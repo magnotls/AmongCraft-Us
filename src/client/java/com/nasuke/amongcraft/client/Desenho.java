@@ -33,7 +33,11 @@ final class Desenho {
 		g.pose().translate(x, y + (escala - e) * 4);
 		g.pose().scale(e);
 
-		for (int dx = -1; dx <= 1; dx++) {
+		// Texto escuro (em fundo claro) fica sem contorno, senão borra.
+		int soma = (cor >> 16 & 0xFF) + (cor >> 8 & 0xFF) + (cor & 0xFF);
+		boolean contorno = soma > 260;
+
+		for (int dx = -1; dx <= 1 && contorno; dx++) {
 			for (int dy = -1; dy <= 1; dy++) {
 				if (dx != 0 || dy != 0) g.text(fonte, texto, -largura / 2 + dx, dy, cor & 0xFF000000 | 0x0E0B14, false);
 			}

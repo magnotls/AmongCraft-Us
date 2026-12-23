@@ -122,7 +122,7 @@ final class Puzzles {
 			for (int i = 0; i < 10; i++) {
 				boolean em = dentro(mx, my, x(i), y(i), 38, 46);
 				caixa(g, x(i), y(i), 38, 46, ok[i] ? 0xFF2EA84F : em ? 0xFF9DB4E6 : 0xFF7088BE, 0xFF20283A);
-				texto(g, String.valueOf(num[i]), x(i) + 19, y(i) + 15, 2, ok[i] ? 0xFFFFFFFF : 0xFF10162A);
+				texto(g, String.valueOf(num[i]), x(i) + 19, y(i) + 15, 2, 0xFFFFFFFF);
 			}
 		}
 
