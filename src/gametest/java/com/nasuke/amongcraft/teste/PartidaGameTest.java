@@ -36,8 +36,12 @@ public class PartidaGameTest {
 		Partida.iniciar(s, js, Set.of(imp.getUUID()));
 		h.assertTrue(Partida.impostores().equals(Set.of(imp.getUUID())), "impostor errado");
 		h.assertTrue(Partida.fase() == Fase.INICIO, "não começou");
-		h.assertTrue(imp.getInventory().getItem(0).is(Items.IRON_SWORD), "impostor sem faca");
-		h.assertTrue(js.get(1).getInventory().getItem(0).is(Items.GOAT_HORN), "tripulante sem corneta");
+		h.assertTrue(imp.getInventory().getItem(2).is(Items.IRON_SWORD), "faca fora do slot 3");
+		h.assertTrue(imp.getInventory().getItem(1).is(Items.GOAT_HORN), "corneta do impostor fora do slot 2");
+		h.assertTrue(imp.getInventory().getItem(0).isEmpty(), "slot 1 do impostor não está vazio");
+		h.assertTrue(js.get(1).getInventory().getItem(1).is(Items.GOAT_HORN), "corneta fora do slot 2");
+		h.assertTrue(imp.getInventory().getSelectedSlot() == 0, "não está no slot 1");
+		imp.getInventory().setSelectedSlot(2);
 		Partida.pular();
 		h.assertTrue(Partida.fase() == Fase.JOGO, "não foi para o jogo: " + Partida.fase());
 
@@ -61,11 +65,9 @@ public class PartidaGameTest {
 		h.assertTrue(Partida.fase() == Fase.ANUNCIO, "sem reunião");
 		h.assertTrue(s.overworld().getEntity(corpo) == null, "corpo ficou depois da reunião");
 		h.assertTrue(js.get(2).position().distanceTo(Mapa.pedestais().get(0)) < 20, "não foi para o refeitório");
+		h.assertFalse(Partida.votar(js.get(2), imp.getUUID()), "votou durante o anúncio");
 		Partida.pular();
-		h.assertTrue(Partida.fase() == Fase.DISCUSSAO, "sem discussão");
-		h.assertFalse(Partida.votar(js.get(2), imp.getUUID()), "votou na discussão");
-		Partida.pular();
-		h.assertTrue(Partida.fase() == Fase.VOTACAO, "sem votação");
+		h.assertTrue(Partida.fase() == Fase.VOTACAO, "a reunião não abriu a votação");
 
 		// Morto não vota; cada um vota uma vez
 		h.assertFalse(Partida.votar(js.get(1), imp.getUUID()), "morto votou");
@@ -83,9 +85,28 @@ public class PartidaGameTest {
 		Partida.pular();
 		h.assertTrue(Partida.fase() == Fase.PARADA, "não voltou ao saguão");
 
-		// Segunda partida: impostor mata até empatar e vence
+		// Segunda partida: faca de arremesso (1 minuto), depois mata até empatar e vence
 		Partida.iniciar(s, js, Set.of(imp.getUUID()));
+		imp.getInventory().setSelectedSlot(2);
 		Partida.pular();
+		imp.teleportTo(-12.5, Mapa.Y + 1, -8.5);
+		imp.setYRot(0);
+		imp.setXRot(0);
+		js.get(1).teleportTo(-12.5, Mapa.Y + 1, -3.5);
+		for (int i = 0; i < 20 * 50; i++) tick(s);
+		h.assertFalse(Partida.arremessar(imp), "jogou a faca antes de 1 minuto");
+		for (int i = 0; i < 20 * 11; i++) tick(s);
+		h.assertTrue(Partida.arremessar(imp), "não jogou a faca");
+		h.assertFalse(Partida.arremessar(imp), "jogou duas facas seguidas");
+		for (int i = 0; i < 20 && Partida.vivos().contains(js.get(1).getUUID()); i++) tick(s);
+		h.assertFalse(Partida.vivos().contains(js.get(1).getUUID()), "a faca não acertou");
+		h.assertTrue(Partida.corpos().size() == 1, "a faca não deixou corpo");
+		// Faca na parede não mata ninguém
+		imp.setYRot(90);
+		for (int i = 0; i < 20 * 61; i++) tick(s);
+		h.assertTrue(Partida.arremessar(imp), "não jogou a segunda faca");
+		for (int i = 0; i < 30; i++) tick(s);
+		h.assertTrue(Partida.vivos().size() == 5, "a faca na parede matou alguém");
 		for (int k = 1; k <= 4; k++) {
 			for (int i = 0; i < 20 * 26; i++) tick(s);
 			Partida.atacar(imp, js.get(k));
@@ -99,7 +120,6 @@ public class PartidaGameTest {
 		Partida.pular();
 		h.assertTrue(Partida.emergencia(js.get(3)), "botão de emergência");
 		h.assertFalse(Partida.rodando() && Partida.fase() == Fase.JOGO, "reunião não começou");
-		Partida.pular();
 		Partida.pular();
 		Partida.votar(js.get(1), js.get(2).getUUID());
 		Partida.votar(js.get(2), js.get(1).getUUID());

@@ -19,6 +19,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
@@ -58,6 +59,8 @@ public final class Partida {
 	private static final int INICIO = 100;
 	private static final int RESULTADO = 140;
 	private static final int FIM = 180;
+	private static final int SLOT_CORNETA = 1;
+	private static final int SLOT_FACA = 2;
 
 	private static MinecraftServer servidor;
 	private static Fase fase = Fase.PARADA;
@@ -68,6 +71,8 @@ public final class Partida {
 	private static final Set<UUID> impostores = new HashSet<>();
 	private static final Set<UUID> vivos = new HashSet<>();
 	private static final Map<UUID, Integer> recarga = new HashMap<>();
+	private static final Map<UUID, Integer> recargaArremesso = new HashMap<>();
+	private static final List<FacaVoando> facas = new ArrayList<>();
 	private static final Map<UUID, Integer> emergencias = new HashMap<>();
 	/** Entidade do corpo → posição. */
 	private static final Map<UUID, Vec3> corpos = new HashMap<>();
@@ -127,6 +132,11 @@ public final class Partida {
 			return InteractionResult.SUCCESS;
 		});
 		UseItemCallback.EVENT.register((p, mundo, mao) -> {
+			if (!mundo.isClientSide() && p instanceof ServerPlayer j && j.getItemInHand(mao).is(Items.IRON_SWORD) && fase == Fase.JOGO) {
+				arremessar(j);
+				return InteractionResult.PASS;
+			}
+
 			if (!mundo.isClientSide() && p instanceof ServerPlayer j && j.getItemInHand(mao).is(Items.GOAT_HORN) && fase == Fase.JOGO) {
 				if (corpoPerto(j) != null) {
 					reportar(j);
@@ -229,16 +239,22 @@ public final class Partida {
 			if (impostores.contains(p.getUUID())) {
 				ItemStack faca = new ItemStack(Items.IRON_SWORD);
 				faca.set(DataComponents.ITEM_NAME, Component.literal("Faca").withStyle(ChatFormatting.RED));
-				p.getInventory().setItem(0, faca);
-				p.getInventory().setItem(1, corneta());
+				p.getInventory().setItem(SLOT_FACA, faca);
+				p.getInventory().setItem(SLOT_CORNETA, corneta());
 				List<String> parceiros = impostores.stream().filter(id -> !id.equals(p.getUUID())).map(id -> nome(jogadores.get(id))).toList();
 				titulo(p, "IMPOSTOR", VERMELHO, parceiros.isEmpty() ? "Elimine a tripulação sem ser descoberto"
 						: "Seu parceiro: " + String.join(", ", parceiros), CINZA, INICIO);
 			} else {
-				p.getInventory().setItem(0, corneta());
+				p.getInventory().setItem(SLOT_CORNETA, corneta());
 				titulo(p, "TRIPULANTE", CIANO, impostores.size() == 1 ? "Há 1 impostor entre nós"
 						: "Há " + impostores.size() + " impostores entre nós", CINZA, INICIO);
 			}
+		}
+
+		// Todo mundo com a mão vazia (slot 1): ninguém vê a faca na mão do impostor.
+		for (ServerPlayer p : jogadores.values()) {
+			p.getInventory().setSelectedSlot(0);
+			p.connection.send(new ClientboundSetHeldSlotPacket(0));
 		}
 
 		irParaOsPedestais();
@@ -280,6 +296,9 @@ public final class Partida {
 		impostores.clear();
 		vivos.clear();
 		recarga.clear();
+		recargaArremesso.clear();
+		facas.forEach(f -> apagarEntidade(f.entidade));
+		facas.clear();
 		emergencias.clear();
 		corpos.clear();
 		votos.clear();
@@ -306,9 +325,12 @@ public final class Partida {
 		switch (fase) {
 			case JOGO -> {
 				recarga.replaceAll((id, t) -> Math.max(0, t - 1));
+				recargaArremesso.replaceAll((id, t) -> Math.max(0, t - 1));
+				voarFacas();
+				devolverDaMaoSecundaria();
 				if (s.getTickCount() % 10 == 0) avisarImpostores();
 			}
-			case INICIO, ANUNCIO, DISCUSSAO, VOTACAO -> prender();
+			case INICIO, ANUNCIO, VOTACAO -> prender();
 			case RESULTADO -> {
 				prender();
 				if (restam == RESULTADO - 50 && expulso != null) cairNaLava();
@@ -322,10 +344,9 @@ public final class Partida {
 
 		switch (fase) {
 			case INICIO -> comecarJogo();
-			case ANUNCIO -> mudar(Fase.DISCUSSAO, Config.ticks(Config.get().discussao_segundos));
-			case DISCUSSAO -> {
+			case ANUNCIO -> {
 				somParaTodos("minecraft:block.note_block.pling", 1.4f);
-				mudar(Fase.VOTACAO, Config.ticks(Config.get().votacao_segundos));
+				mudar(Fase.VOTACAO, Config.ticks(Config.get().reuniao_segundos));
 			}
 			case VOTACAO -> apurar();
 			case RESULTADO -> {
@@ -349,6 +370,11 @@ public final class Partida {
 	private static void comecarJogo() {
 		int r = Config.ticks(Config.get().recarga_inicial_segundos);
 		for (UUID id : impostores) recarga.put(id, r);
+		// Arremesso: 1 minuto desde o começo; depois de uma reunião, no mínimo a recarga inicial.
+		int ra = Config.ticks(Config.get().recarga_arremesso_segundos);
+		for (UUID id : impostores) recargaArremesso.merge(id, ra, (velho, novo) -> Math.max(velho, r));
+		facas.forEach(f -> apagarEntidade(f.entidade));
+		facas.clear();
 		votos.clear();
 		expulso = null;
 		mudar(Fase.JOGO, Integer.MAX_VALUE);
@@ -359,8 +385,12 @@ public final class Partida {
 			ServerPlayer p = jogadores.get(id);
 			if (p == null || !vivos.contains(id)) continue;
 			int t = recarga.getOrDefault(id, 0);
-			barra(p, t <= 0 ? Component.literal("⚔ Ataque pronto").withStyle(ChatFormatting.RED, ChatFormatting.BOLD)
-					: Component.literal("⚔ Ataque em " + (t + 19) / 20 + "s").withStyle(ChatFormatting.GRAY));
+			int ta = recargaArremesso.getOrDefault(id, 0);
+			Component ataque = t <= 0 ? Component.literal("⚔ Ataque pronto").withStyle(ChatFormatting.RED, ChatFormatting.BOLD)
+					: Component.literal("⚔ Ataque em " + (t + 19) / 20 + "s").withStyle(ChatFormatting.GRAY);
+			Component jogar = ta <= 0 ? Component.literal("🗡 Arremesso pronto").withStyle(ChatFormatting.RED, ChatFormatting.BOLD)
+					: Component.literal("🗡 Arremesso em " + (ta + 19) / 20 + "s").withStyle(ChatFormatting.GRAY);
+			barra(p, Component.empty().append(ataque).append(Component.literal("   ")).append(jogar));
 		}
 	}
 
@@ -371,8 +401,13 @@ public final class Partida {
 		if (fase != Fase.JOGO || !impostores.contains(a) || impostores.contains(v) || !vivos.contains(a) || !vivos.contains(v)) return false;
 		if (!atacante.getMainHandItem().is(Items.IRON_SWORD) || recarga.getOrDefault(a, 0) > 0) return false;
 
-		vivos.remove(v);
 		recarga.put(a, Config.ticks(Config.get().recarga_ataque_segundos));
+		matar(vitima);
+		return true;
+	}
+
+	private static void matar(ServerPlayer vitima) {
+		vivos.remove(vitima.getUUID());
 		Vec3 pos = new Vec3(vitima.getX(), Math.floor(vitima.getY() + 0.01), vitima.getZ());
 		corpos.put(criarCorpo(vitima, pos), pos);
 		som(pos, "minecraft:entity.player.attack.crit", 1);
@@ -382,7 +417,112 @@ public final class Partida {
 		vitima.setGameMode(GameType.SPECTATOR);
 		titulo(vitima, "VOCÊ MORREU", VERMELHO, "Agora você é um fantasma: só assista", CINZA, 80);
 		verificarVitoria();
+	}
+
+	// ---------------------------------------------------------------- faca de arremesso
+
+	private static final class FacaVoando {
+		final UUID entidade;
+		final UUID dono;
+		Vec3 pos;
+		final Vec3 dir;
+		double andou;
+
+		FacaVoando(UUID entidade, UUID dono, Vec3 pos, Vec3 dir) {
+			this.entidade = entidade;
+			this.dono = dono;
+			this.pos = pos;
+			this.dir = dir;
+		}
+	}
+
+	private static final double VELOCIDADE_FACA = 1.6;
+	private static final double ALCANCE_FACA = 40;
+
+	/** O impostor clicou com o botão direito segurando a faca. @return se jogou */
+	public static boolean arremessar(ServerPlayer p) {
+		UUID id = p.getUUID();
+		if (fase != Fase.JOGO || !impostores.contains(id) || !vivos.contains(id) || !p.getMainHandItem().is(Items.IRON_SWORD)) return false;
+
+		int falta = recargaArremesso.getOrDefault(id, 0);
+		if (falta > 0) {
+			barra(p, Component.literal("🗡 A faca volta em " + (falta + 19) / 20 + "s").withStyle(ChatFormatting.GRAY));
+			return false;
+		}
+
+		recargaArremesso.put(id, Config.ticks(Config.get().recarga_arremesso_segundos));
+		Vec3 dir = p.getLookAngle().normalize();
+		Vec3 inicio = p.getEyePosition().add(dir.scale(0.5)).add(0, -0.15, 0);
+		UUID faca = UUID.randomUUID();
+		float yaw = (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
+		float pitch = (float) -Math.toDegrees(Math.asin(dir.y));
+		Mapa.comando(servidor, String.format(Locale.ROOT,
+				"summon minecraft:item_display %.3f %.3f %.3f {UUID:%s,Rotation:[%.1ff,%.1ff],teleport_duration:1,item:{id:\"minecraft:iron_sword\",count:1},"
+						+ "item_display:\"fixed\",transformation:{left_rotation:[0f,0.7071f,0f,0.7071f],right_rotation:[0f,0f,-0.9239f,0.3827f],"
+						+ "translation:[0f,0f,0f],scale:[0.9f,0.9f,0.9f]},Tags:[\"acu_faca\"]}",
+				inicio.x, inicio.y, inicio.z, uuidNbt(faca), yaw, pitch));
+		facas.add(new FacaVoando(faca, id, inicio, dir));
+		som(inicio, "minecraft:item.trident.throw", 1.3f);
 		return true;
+	}
+
+	private static void voarFacas() {
+		ServerLevel mundo = servidor.overworld();
+
+		for (var it = facas.iterator(); it.hasNext();) {
+			FacaVoando f = it.next();
+			boolean parou = false;
+
+			// Anda em passinhos para não atravessar paredes nem jogadores.
+			for (int k = 0; k < 4 && !parou; k++) {
+				f.pos = f.pos.add(f.dir.scale(VELOCIDADE_FACA / 4));
+				f.andou += VELOCIDADE_FACA / 4;
+				net.minecraft.core.BlockPos bp = net.minecraft.core.BlockPos.containing(f.pos);
+				var forma = mundo.getBlockState(bp).getCollisionShape(mundo, bp);
+				boolean bateu = forma.toAabbs().stream().anyMatch(caixa -> caixa.move(bp).contains(f.pos));
+
+				for (UUID v : List.copyOf(vivos)) {
+					if (impostores.contains(v)) continue;
+					ServerPlayer alvo = jogadores.get(v);
+
+					if (alvo != null && alvo.getBoundingBox().inflate(0.3).contains(f.pos)) {
+						som(f.pos, "minecraft:item.trident.hit", 1);
+						matar(alvo);
+						parou = true;
+						break;
+					}
+				}
+
+				if (!parou && (bateu || f.andou > ALCANCE_FACA)) {
+					som(f.pos, "minecraft:item.trident.hit_ground", 1.2f);
+					parou = true;
+				}
+			}
+
+			if (parou || fase != Fase.JOGO) {
+				apagarEntidade(f.entidade);
+				it.remove();
+				if (fase != Fase.JOGO) return;
+			} else {
+				Entity e = mundo.getEntity(f.entidade);
+				if (e != null) e.teleportTo(f.pos.x, f.pos.y, f.pos.z);
+				Mapa.comando(servidor, String.format(Locale.ROOT, "particle minecraft:crit %.2f %.2f %.2f 0 0 0 0 1 force", f.pos.x, f.pos.y, f.pos.z));
+			}
+		}
+	}
+
+	/** Se alguém trocar a faca ou a corneta para a mão secundária (tecla F), devolve para o slot dela. */
+	private static void devolverDaMaoSecundaria() {
+		for (UUID id : vivos) {
+			ServerPlayer p = jogadores.get(id);
+			if (p == null) continue;
+			ItemStack mao = p.getOffhandItem();
+			if (mao.isEmpty()) continue;
+			int slot = mao.is(Items.IRON_SWORD) ? SLOT_FACA : mao.is(Items.GOAT_HORN) ? SLOT_CORNETA : -1;
+			if (slot < 0 || !p.getInventory().getItem(slot).isEmpty()) continue;
+			p.getInventory().setItem(slot, mao.copy());
+			p.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, ItemStack.EMPTY);
+		}
 	}
 
 	/** O corpo deitado no chão: um manequim com a pele de quem morreu. */

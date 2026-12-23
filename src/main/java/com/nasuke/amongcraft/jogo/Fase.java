@@ -8,13 +8,13 @@ public enum Fase {
 	JOGO,
 	/** Tela de "REUNIÃO" e todos indo para os pedestais. */
 	ANUNCIO,
-	DISCUSSAO,
+	/** Reunião: conversa e votação ao mesmo tempo. */
 	VOTACAO,
 	/** Mostra quem saiu e joga na lava. */
 	RESULTADO,
 	FIM;
 
 	public boolean reuniao() {
-		return this == ANUNCIO || this == DISCUSSAO || this == VOTACAO || this == RESULTADO;
+		return this == ANUNCIO || this == VOTACAO || this == RESULTADO;
 	}
 }

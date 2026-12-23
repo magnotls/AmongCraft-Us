@@ -7,10 +7,11 @@ Mod de Among Us para Minecraft Java **26.3** (Fabric). Todos os jogadores precis
 2. Chame os amigos (servidor ou LAN, de 3 a 12 jogadores).
 3. Digite `/among iniciar`. Cada um vê se é **TRIPULANTE** ou **IMPOSTOR**.
 
-- O impostor mata com a **Faca** (recarga de 25 s).
+- Todos começam com a mão vazia (slot 1). A **Corneta** fica no slot 2 e, para o impostor, a **Faca** no slot 3.
+- O impostor mata com a **Faca** (recarga de 25 s) ou **joga a faca** com o botão direito (recarga de 1 minuto).
 - Achou um corpo? Clique nele ou toque a **Corneta do Among** perto dele.
 - O **botão vermelho** do refeitório chama uma reunião de emergência (1 por jogador).
-- Na reunião: 30 s de discussão e 45 s de votação. O menu abre sozinho (tecla **V** reabre).
+- A reunião dura 60 s e já dá para votar desde o começo; se todos votarem, acaba antes. O menu abre sozinho (tecla **F** reabre).
   Clique no rosto e em **VOTAR**, ou em **PULAR**. O número de votos aparece em cima da cabeça.
 - O mais votado cai na lava. Empate ou maioria pulando: ninguém sai.
 - A tripulação vence expulsando todos os impostores; o impostor vence quando sobram tantos impostores quanto tripulantes.

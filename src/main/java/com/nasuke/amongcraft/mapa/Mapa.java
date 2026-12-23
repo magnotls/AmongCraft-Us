@@ -220,10 +220,16 @@ public final class Mapa {
 						coluna(m, bx, bz, Y + 1, Y + 1, Blocks.CRIMSON_FENCE.defaultBlockState());
 						cercas.add(new BlockPos(bx, Y + 1, bz));
 					}
+					case 'U' -> {
+						// Poste de luz: cerca com lanterna em cima.
+						coluna(m, bx, bz, Y + 1, Y + 1, Blocks.CRIMSON_FENCE.defaultBlockState());
+						coluna(m, bx, bz, Y + 2, Y + 2, Blocks.LANTERN.defaultBlockState());
+					}
 					case '.' -> {
 					}
 					default -> {
 						BlockState b = objeto(o);
+						if (o == 'x') for (int y = Y + 1; y <= Y + 2; y++) cercas.add(new BlockPos(bx, y, bz));
 						if (b != null) coluna(m, bx, bz, Y + 1, Y + (alto(o) ? 2 : 1), b);
 					}
 				}
@@ -261,12 +267,13 @@ public final class Mapa {
 			case 's' -> Blocks.SMOOTH_STONE;
 			case 'w' -> Blocks.CALCITE;
 			case 'v' -> Blocks.POLISHED_DEEPSLATE;
+			case 'q' -> Blocks.SMOOTH_QUARTZ;
 			default -> Blocks.GRASS_BLOCK;
 		}).defaultBlockState();
 	}
 
 	private static boolean alto(char o) {
-		return "Beiqk".indexOf(o) >= 0;
+		return "BeiqkQx".indexOf(o) >= 0;
 	}
 
 	private static BlockState objeto(char o) {
@@ -285,6 +292,23 @@ public final class Mapa {
 			case 'z' -> Blocks.SMOKER;
 			case 'j' -> Blocks.JUKEBOX;
 			case 'h' -> Blocks.HAY_BLOCK;
+			case 'p' -> Blocks.POTTED_FERN;
+			case 'a' -> Blocks.POTTED_AZALEA;
+			case 'u' -> Blocks.LANTERN;
+			case 'C' -> Blocks.OAK_STAIRS;
+			case 'M' -> Blocks.MOSS_CARPET;
+			case 'g' -> Blocks.GRINDSTONE;
+			case 'A' -> Blocks.ANVIL;
+			case 'G' -> Blocks.GLOWSTONE;
+			case 'W' -> Blocks.WATER_CAULDRON;
+			case 'K' -> Blocks.CHEST;
+			case 'F' -> Blocks.FURNACE;
+			case 'O' -> Blocks.OBSERVER;
+			case 'D' -> Blocks.DISPENSER;
+			case 'Q' -> Blocks.QUARTZ_PILLAR;
+			case 'x' -> Blocks.IRON_BARS;
+			case 'y' -> Blocks.LECTERN;
+			case 'N' -> Blocks.LIGHTNING_ROD;
 			default -> null;
 		};
 		return b == null ? null : b.defaultBlockState();

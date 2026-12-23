@@ -82,8 +82,23 @@ public class JogoClientTest implements FabricClientGameTest {
 			c.takeScreenshot("06_papel_impostor");
 			s.runOnServer(x -> Partida.pular());
 			exigir(s.computeOnServer(x -> Partida.fase() == Fase.JOGO), "não começou o jogo");
+			c.takeScreenshot("06b_slot1_vazio");
+			// Faca de arremesso: depois de 1 minuto
 			s.runOnServer(x -> {
-				for (int i = 0; i < 20 * 16; i++) Partida.tickDeTeste(x);
+				eu(x).getInventory().setSelectedSlot(2);
+				eu(x).connection.send(new net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket(2));
+				for (int i = 0; i < 20 * 61; i++) Partida.tickDeTeste(x);
+				boneco(x, 4).teleportTo(-12.5, Mapa.Y + 1, -1.5);
+			});
+			s.runCommand("tp @a -12.5 65 -9.5 facing -12.5 66.3 -1.5");
+			c.waitTicks(15);
+			s.runOnServer(x -> exigir(Partida.arremessar(eu(x)), "não jogou a faca"));
+			c.waitTicks(2);
+			c.takeScreenshot("07a_faca_voando");
+			c.waitTicks(20);
+			exigir(s.computeOnServer(x -> !Partida.vivos().contains(bonecos.get(4))), "a faca não acertou o boneco");
+			c.takeScreenshot("07b_faca_acertou");
+			s.runOnServer(x -> {
 				ServerPlayer v = boneco(x, 0);
 				v.teleportTo(-24.5, Mapa.Y + 1, -20.5);
 				exigir(Partida.atacar(eu(x), v), "não matou o boneco");
@@ -99,9 +114,6 @@ public class JogoClientTest implements FabricClientGameTest {
 			});
 			c.waitTicks(12);
 			c.takeScreenshot("08_reuniao");
-			s.runOnServer(x -> Partida.pular());
-			c.waitTicks(30);
-			c.takeScreenshot("09_discussao");
 			s.runOnServer(x -> Partida.pular());
 			c.waitFor(cliente -> cliente.gui.screen() instanceof TelaVotacao, 100);
 			s.runOnServer(x -> {

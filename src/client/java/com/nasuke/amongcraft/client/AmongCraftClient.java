@@ -19,7 +19,7 @@ import com.nasuke.amongcraft.rede.TituloPayload;
 public class AmongCraftClient implements ClientModInitializer {
 	private static final KeyMapping.Category CATEGORIA = KeyMapping.Category.register(AmongCraft.id("geral"));
 	private static final KeyMapping VOTAR = KeyMappingHelper.registerKeyMapping(
-			new KeyMapping("key.amongcraft.votar", InputConstants.Type.KEYBOARD, InputConstants.KEY_V, CATEGORIA));
+			new KeyMapping("key.amongcraft.abrir_votacao", InputConstants.Type.KEYBOARD, InputConstants.KEY_F, CATEGORIA));
 
 	@Override
 	public void onInitializeClient() {

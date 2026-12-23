@@ -77,8 +77,7 @@ public class TelaVotacao extends Screen {
 		my = (int) (my / e);
 		ReuniaoPayload r = r();
 		Placar.desenharTopo(g, r, L / 2f, 8);
-		String dica = r.fase() == Fase.DISCUSSAO ? "Conversem! A votação já vai começar"
-				: r.possoVotar() ? "Quem é o impostor?" : r.meuVoto().equals(ReuniaoPayload.NINGUEM) ? "Você não vota" : "Você já votou";
+		String dica = r.possoVotar() ? "Quem é o impostor?" : r.meuVoto().equals(ReuniaoPayload.NINGUEM) ? "Você não vota" : "Você já votou";
 		Desenho.texto(g, dica, L / 2f, 38, 1, 0xFFB8C4D6, L - 10);
 
 		List<ReuniaoPayload.Candidato> lista = r.candidatos();
