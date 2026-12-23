@@ -308,7 +308,7 @@ public final class Mapa {
 			case 'Q' -> Blocks.QUARTZ_PILLAR;
 			case 'x' -> Blocks.IRON_BARS;
 			case 'y' -> Blocks.LECTERN;
-			case 'N' -> Blocks.LIGHTNING_ROD;
+			case 'N' -> Blocks.END_ROD;
 			default -> null;
 		};
 		return b == null ? null : b.defaultBlockState();
