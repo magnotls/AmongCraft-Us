@@ -95,7 +95,11 @@ public class JogoClientTest implements FabricClientGameTest {
 			});
 			s.runCommand("tp @a -12.5 65 -9.5 facing -12.5 66.3 -1.5");
 			c.waitTicks(15);
-			s.runOnServer(x -> exigir(Partida.arremessar(eu(x)), "não jogou a faca"));
+			s.runOnServer(x -> {
+				System.out.println("TESTE|eu em " + eu(x).position() + " olhando " + eu(x).getLookAngle() + ", boneco em " + boneco(x, 4).position()
+						+ " caixa " + boneco(x, 4).getBoundingBox() + " vivos " + Partida.vivos().contains(bonecos.get(4)));
+				exigir(Partida.arremessar(eu(x)), "não jogou a faca");
+			});
 			c.waitTicks(2);
 			c.takeScreenshot("07a_faca_voando");
 			c.waitTicks(20);

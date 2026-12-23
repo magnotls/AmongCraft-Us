@@ -462,6 +462,7 @@ public final class Partida {
 						+ "translation:[0f,0f,0f],scale:[0.9f,0.9f,0.9f]},Tags:[\"acu_faca\"]}",
 				inicio.x, inicio.y, inicio.z, uuidNbt(faca), yaw, pitch));
 		facas.add(new FacaVoando(faca, id, inicio, dir));
+		AmongCraft.LOG.info("Faca jogada por {} de {} na direção {}", nome(p), inicio, dir);
 		som(inicio, "minecraft:item.trident.throw", 1.3f);
 		return true;
 	}
@@ -486,6 +487,7 @@ public final class Partida {
 					ServerPlayer alvo = jogadores.get(v);
 
 					if (alvo != null && alvo.getBoundingBox().inflate(0.3).contains(f.pos)) {
+						AmongCraft.LOG.info("Faca acertou {} em {}", nome(alvo), f.pos);
 						som(f.pos, "minecraft:item.trident.hit", 1);
 						matar(alvo);
 						parou = true;
@@ -494,6 +496,7 @@ public final class Partida {
 				}
 
 				if (!parou && (bateu || f.andou > ALCANCE_FACA)) {
+					AmongCraft.LOG.info("Faca parou em {} ({})", f.pos, bateu ? mundo.getBlockState(bp) : "alcance");
 					som(f.pos, "minecraft:item.trident.hit_ground", 1.2f);
 					parou = true;
 				}
