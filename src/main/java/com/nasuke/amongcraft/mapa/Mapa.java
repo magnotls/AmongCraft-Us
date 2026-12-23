@@ -106,8 +106,8 @@ public final class Mapa {
 			}
 		}
 
-		for (Nome n : ESTACOES_TXT) ESTACOES.add(new Ponto(n.texto(), new BlockPos(mx((int) n.x()), Y + 1, mz((int) n.z()))));
-		for (Nome n : VENTILACOES_TXT) VENTILACOES.add(new Ponto(n.texto(), new BlockPos(mx((int) n.x()), Y + 1, mz((int) n.z()))));
+		for (Nome e : ESTACOES_TXT) ESTACOES.add(new Ponto(e.texto(), new BlockPos(mx((int) e.x()), Y + 1, mz((int) e.z()))));
+		for (Nome v : VENTILACOES_TXT) VENTILACOES.add(new Ponto(v.texto(), new BlockPos(mx((int) v.x()), Y + 1, mz((int) v.z()))));
 
 		// Em volta do poço, no sentido do relógio a partir do norte.
 		PEDESTAIS.sort(Comparator.comparingDouble(p -> Math.atan2(p.x - 0.5, -(p.z - 0.5))));
