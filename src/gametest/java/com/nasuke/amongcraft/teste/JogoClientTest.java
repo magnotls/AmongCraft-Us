@@ -93,7 +93,7 @@ public class JogoClientTest implements FabricClientGameTest {
 				for (int i = 0; i < 20 * 61; i++) Partida.tickDeTeste(x);
 				boneco(x, 4).teleportTo(-12.5, Mapa.Y + 1, -1.5);
 			});
-			s.runCommand("tp @a -12.5 65 -9.5 facing -12.5 66.3 -1.5");
+			s.runCommand("tp @a -12.5 65 -9.5 facing -12.5 65 -1.5");
 			c.waitTicks(15);
 			s.runOnServer(x -> {
 				System.out.println("TESTE|eu em " + eu(x).position() + " olhando " + eu(x).getLookAngle() + ", boneco em " + boneco(x, 4).position()
