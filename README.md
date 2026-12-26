@@ -3,7 +3,7 @@
 Mod de Among Us para Minecraft Java **26.3** (Fabric). Todos os jogadores precisam ter o mod instalado.
 
 ## Como jogar
-1. Crie um mundo novo: o tipo **AmongCraft Us** já vem escolhido. O mundo é vazio e o mapa aparece sozinho.
+1. Crie um mundo novo: o tipo **AmongCraft Us** já vem escolhido. O mundo é vazio e o mapa aparece sozinho, com um **labirinto diferente em cada mundo**.
 2. Chame os amigos (servidor ou LAN, de 3 a 12 jogadores).
 3. Digite `/among iniciar`. Cada um vê se é **TRIPULANTE** ou **IMPOSTOR**.
 
@@ -13,11 +13,10 @@ Mod de Among Us para Minecraft Java **26.3** (Fabric). Todos os jogadores precis
 - O **botão vermelho** do refeitório chama uma reunião de emergência (1 por jogador).
 - A reunião dura 60 s e já dá para votar desde o começo; se todos votarem, acaba antes. O menu abre sozinho (tecla **F** reabre).
   Clique no rosto e em **VOTAR**, ou em **PULAR**. O número de votos aparece em cima da cabeça.
-- **Puzzles:** cada tripulante recebe um puzzle numa sala (aviso no alto da tela e brilho no bloco). Nunca dois jogadores na mesma sala.
-  1 minuto para chegar e 30 s para fazer. Errar = choque (-1 coração); chegar tarde ou não terminar = -3 corações. Coração perdido não volta; zerou, morreu.
-  Depois de completar, 30 s de descanso.
+- **Radar** (slot 4, só do impostor): botão direito mostra os tripulantes através das paredes por 10 s. Recarga de 45 s. Os outros não veem o item na mão dele.
 - **Ventilação:** o impostor clica no alçapão de ferro e escolhe a saída (recarga de 10 s).
-- O mais votado cai na lava. Empate ou maioria pulando: ninguém sai.
+- No começo e depois de cada reunião, cada um nasce numa sala diferente.
+- O mais votado é levado pela **mão branca** até a lava. Joinha: era o impostor. Nãozinho: não era. Empate ou maioria pulando: ninguém sai.
 - A tripulação vence expulsando todos os impostores; o impostor vence quando sobram tantos impostores quanto tripulantes.
 
 ## Comandos

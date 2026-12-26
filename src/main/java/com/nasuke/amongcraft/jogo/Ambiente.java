@@ -25,9 +25,7 @@ final class Ambiente {
 
 	static void segundo(MinecraftServer s) {
 		for (ServerPlayer p : s.getPlayerList().getPlayers()) {
-			// Fome fixa em 17: dá para correr, mas a vida não se regenera (coração perdido não volta).
-			p.getFoodData().setFoodLevel(17);
-			p.getFoodData().setSaturation(0);
+			p.getFoodData().setFoodLevel(20);
 			// Caiu no vazio de alguma forma: volta para o refeitório.
 			if (p.getY() < Mapa.Y - 30) Partida.irParaOSaguao(p);
 		}

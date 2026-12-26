@@ -22,8 +22,8 @@ public final class EstadoReuniao {
 		Minecraft cliente = Minecraft.getInstance();
 		if (cliente.player == null) return;
 
-		// Reunião começou: fecha puzzle e ventilação.
-		if (novo.emReuniao() && (cliente.gui.screen() instanceof TelaPuzzle || cliente.gui.screen() instanceof TelaVentilacao)) cliente.gui.setScreen(null);
+		// Reunião começou: fecha a ventilação.
+		if (novo.emReuniao() && cliente.gui.screen() instanceof TelaVentilacao) cliente.gui.setScreen(null);
 
 		if (novo.fase() == Fase.VOTACAO && antes != Fase.VOTACAO && novo.possoVotar() && cliente.gui.screen() == null) {
 			cliente.gui.setScreen(new TelaVotacao());

@@ -2,6 +2,7 @@ package com.nasuke.amongcraft.rede;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -9,61 +10,33 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 import com.nasuke.amongcraft.AmongCraft;
 
-/** Mensagens dos puzzles e da ventilação. */
+/** Mensagens do radar e da ventilação. */
 public final class Pacotes {
 	private Pacotes() {
 	}
 
-	/**
-	 * Estado do puzzle do jogador, para o aviso no alto da tela.
-	 *
-	 * @param estado 0 nenhum, 1 indo até lá, 2 fazendo, 3 descansando
-	 * @param puzzle número do {@link com.nasuke.amongcraft.jogo.Puzzle} (ou -1)
-	 */
-	public record Tarefa(int estado, int puzzle, int x, int y, int z, int segundos) implements CustomPacketPayload {
-		public static final Type<Tarefa> TYPE = new Type<>(AmongCraft.id("tarefa"));
-		public static final StreamCodec<RegistryFriendlyByteBuf, Tarefa> CODEC = StreamCodec.of(
+	/** Servidor → impostor: quem aparece através das paredes, e por quantos ticks (0 = desliga). */
+	public record Visao(int ticks, List<UUID> alvos, List<UUID> parceiros) implements CustomPacketPayload {
+		public static final Type<Visao> TYPE = new Type<>(AmongCraft.id("visao"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, Visao> CODEC = StreamCodec.of(
 				(b, p) -> {
-					b.writeVarInt(p.estado);
-					b.writeVarInt(p.puzzle + 1);
-					b.writeInt(p.x);
-					b.writeInt(p.y);
-					b.writeInt(p.z);
-					b.writeVarInt(p.segundos);
+					b.writeVarInt(p.ticks);
+					escrever(b, p.alvos);
+					escrever(b, p.parceiros);
 				},
-				b -> new Tarefa(b.readVarInt(), b.readVarInt() - 1, b.readInt(), b.readInt(), b.readInt(), b.readVarInt()));
+				b -> new Visao(b.readVarInt(), ler(b), ler(b)));
 
-		public static Tarefa nenhuma() {
-			return new Tarefa(0, -1, 0, 0, 0, 0);
+		private static void escrever(RegistryFriendlyByteBuf b, List<UUID> l) {
+			b.writeVarInt(l.size());
+			l.forEach(b::writeUUID);
 		}
 
-		@Override
-		public Type<? extends CustomPacketPayload> type() {
-			return TYPE;
+		private static List<UUID> ler(RegistryFriendlyByteBuf b) {
+			int n = Math.min(b.readVarInt(), 64);
+			List<UUID> l = new ArrayList<>();
+			for (int i = 0; i < n; i++) l.add(b.readUUID());
+			return List.copyOf(l);
 		}
-	}
-
-	/** Servidor → jogador: abre o puzzle (ou fecha, com puzzle -1). */
-	public record AbrirPuzzle(int puzzle, long semente) implements CustomPacketPayload {
-		public static final Type<AbrirPuzzle> TYPE = new Type<>(AmongCraft.id("abrir_puzzle"));
-		public static final StreamCodec<RegistryFriendlyByteBuf, AbrirPuzzle> CODEC = StreamCodec.of(
-				(b, p) -> {
-					b.writeVarInt(p.puzzle + 1);
-					b.writeLong(p.semente);
-				},
-				b -> new AbrirPuzzle(b.readVarInt() - 1, b.readLong()));
-
-		@Override
-		public Type<? extends CustomPacketPayload> type() {
-			return TYPE;
-		}
-	}
-
-	/** Jogador → servidor: errou (choque) ou completou o puzzle. */
-	public record ResultadoPuzzle(boolean completou) implements CustomPacketPayload {
-		public static final Type<ResultadoPuzzle> TYPE = new Type<>(AmongCraft.id("resultado_puzzle"));
-		public static final StreamCodec<RegistryFriendlyByteBuf, ResultadoPuzzle> CODEC = StreamCodec.of(
-				(b, p) -> b.writeBoolean(p.completou), b -> new ResultadoPuzzle(b.readBoolean()));
 
 		@Override
 		public Type<? extends CustomPacketPayload> type() {

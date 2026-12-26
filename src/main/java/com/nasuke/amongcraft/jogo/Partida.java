@@ -58,10 +58,12 @@ import com.nasuke.amongcraft.rede.TituloPayload;
 public final class Partida {
 	private static final int ANUNCIO = 50;
 	private static final int INICIO = 100;
-	private static final int RESULTADO = 140;
+	/** Reunião sem expulso: só o aviso. Com expulso, vale a cena da {@link Mao}. */
+	private static final int NINGUEM_SAIU = 60;
 	private static final int FIM = 180;
 	private static final int SLOT_CORNETA = 1;
 	private static final int SLOT_FACA = 2;
+	private static final int SLOT_RADAR = 3;
 
 	private static MinecraftServer servidor;
 	private static Fase fase = Fase.PARADA;
@@ -69,6 +71,8 @@ public final class Partida {
 	/** Na ordem de entrada; a posição na lista é o pedestal de cada um. */
 	private static final Map<UUID, ServerPlayer> jogadores = new LinkedHashMap<>();
 	private static final Map<UUID, Integer> pedestal = new HashMap<>();
+	/** Os pedestais que existem agora: um para cada vivo na última reunião. */
+	private static List<Vec3> lugares = List.of();
 	private static final Set<UUID> impostores = new HashSet<>();
 	private static final Set<UUID> vivos = new HashSet<>();
 	private static final Map<UUID, Integer> recarga = new HashMap<>();
@@ -99,12 +103,14 @@ public final class Partida {
 		ServerLifecycleEvents.SERVER_STARTED.register(s -> {
 			servidor = s;
 			Ambiente.preparar(s);
+			Mapa.gerar(s.overworld().getSeed());
 			if (Mapa.mundoVazio(s) && !Mapa.construido(s)) Mapa.construir(s);
 		});
 		ServerLifecycleEvents.SERVER_STOPPING.register(s -> limpar());
 		ServerPlayConnectionEvents.JOIN.register((conexao, envio, s) -> {
 			ServerPlayer p = conexao.player;
 			Ambiente.entrar(s, p);
+			if (p.isPassenger()) p.stopRiding();
 
 			if (rodando()) {
 				// Quem entra (ou volta) no meio da partida só assiste.
@@ -114,14 +120,15 @@ public final class Partida {
 				enviar(p);
 			} else if (Mapa.construido(s)) {
 				irParaOSaguao(p);
+				Mapa.colocarPedestais(s, s.getPlayerList().getPlayers().size());
 			}
 		});
 		ServerPlayConnectionEvents.DISCONNECT.register((conexao, s) -> {
 			UUID id = conexao.player.getUUID();
+			if (!rodando()) Mapa.colocarPedestais(s, (int) s.getPlayerList().getPlayers().stream().filter(j -> !j.getUUID().equals(id)).count());
 			if (!rodando() || !jogadores.containsKey(id)) return;
 			if (votos.containsKey(id)) votos.remove(id);
 			vivos.remove(id);
-			Tarefas.morreu(id);
 			if (fase == Fase.JOGO) verificarVitoria();
 		});
 		// Ninguém se machuca: só morre quem o impostor pega.
@@ -145,6 +152,11 @@ public final class Partida {
 				return InteractionResult.PASS;
 			}
 
+			if (!mundo.isClientSide() && p instanceof ServerPlayer j && j.getItemInHand(mao).is(Items.ENDER_EYE) && rodando()) {
+				Radar.usar(j);
+				return InteractionResult.FAIL; // Nada de jogar o olho do Ender.
+			}
+
 			if (!mundo.isClientSide() && p instanceof ServerPlayer j && j.getItemInHand(mao).is(Items.GOAT_HORN) && fase == Fase.JOGO) {
 				if (corpoPerto(j) != null) {
 					reportar(j);
@@ -157,7 +169,7 @@ public final class Partida {
 		UseBlockCallback.EVENT.register((p, mundo, mao, acerto) -> {
 			if (mundo.isClientSide() || !(p instanceof ServerPlayer j)) return InteractionResult.PASS;
 			if (acerto.getBlockPos().equals(Mapa.botao())) emergencia(j);
-			if (Tarefas.clicou(j, acerto.getBlockPos()) || Ventilacao.clicou(j, acerto.getBlockPos())) return InteractionResult.SUCCESS;
+			if (Ventilacao.clicou(j, acerto.getBlockPos())) return InteractionResult.SUCCESS;
 			return InteractionResult.PASS;
 		});
 	}
@@ -195,7 +207,7 @@ public final class Partida {
 	/** Onde o jogador fica na reunião (para os testes). */
 	public static Vec3 pedestalDe(UUID id) {
 		Integer i = pedestal.get(id);
-		return i == null ? Mapa.saguao() : Mapa.pedestais().get(i);
+		return i == null ? Mapa.saguao() : lugares.get(i);
 	}
 
 	public static int votosEm(UUID alvo) {
@@ -223,12 +235,11 @@ public final class Partida {
 		List<ServerPlayer> lista = new ArrayList<>(todos);
 		RandomSource sorte = s.overworld().getRandom();
 		Collections.shuffle(lista, new java.util.Random(sorte.nextLong()));
-		int max = Math.min(lista.size(), Mapa.pedestais().size());
+		int max = Math.min(lista.size(), Mapa.MAXIMO_DE_JOGADORES);
 
 		for (int i = 0; i < max; i++) {
 			ServerPlayer p = lista.get(i);
 			jogadores.put(p.getUUID(), p);
-			pedestal.put(p.getUUID(), i);
 			vivos.add(p.getUUID());
 			emergencias.put(p.getUUID(), Config.get().reunioes_por_jogador);
 		}
@@ -243,7 +254,6 @@ public final class Partida {
 		List<UUID> ordem = new ArrayList<>(jogadores.keySet());
 		Collections.shuffle(ordem, new java.util.Random(sorte.nextLong()));
 		for (UUID id : ordem) if (impostores.size() < quantos && escolhidos.isEmpty()) impostores.add(id);
-		Tarefas.iniciar(ordem.stream().filter(id -> !impostores.contains(id)).toList(), sorte);
 
 		for (ServerPlayer p : jogadores.values()) {
 			p.setGameMode(GameType.ADVENTURE);
@@ -254,6 +264,7 @@ public final class Partida {
 				ItemStack faca = new ItemStack(Items.IRON_SWORD);
 				faca.set(DataComponents.ITEM_NAME, Component.literal("Faca").withStyle(ChatFormatting.RED));
 				p.getInventory().setItem(SLOT_FACA, faca);
+				p.getInventory().setItem(SLOT_RADAR, Radar.item());
 				p.getInventory().setItem(SLOT_CORNETA, corneta());
 				List<String> parceiros = impostores.stream().filter(id -> !id.equals(p.getUUID())).map(id -> nome(jogadores.get(id))).toList();
 				titulo(p, "IMPOSTOR", VERMELHO, parceiros.isEmpty() ? "Elimine a tripulação sem ser descoberto"
@@ -266,16 +277,18 @@ public final class Partida {
 		}
 
 		// Todo mundo com a mão vazia (slot 1): ninguém vê a faca na mão do impostor.
-		for (ServerPlayer p : jogadores.values()) {
-			p.getInventory().setSelectedSlot(0);
-			p.connection.send(new ClientboundSetHeldSlotPacket(0));
-		}
-
+		jogadores.values().forEach(Partida::maoVazia);
 		irParaOsPedestais();
 		somParaTodos("minecraft:block.beacon.activate", 1);
 		mudar(Fase.INICIO, INICIO);
 		AmongCraft.LOG.info("Partida começou com {} jogadores, impostores: {}", jogadores.size(),
 				impostores.stream().map(id -> nome(jogadores.get(id))).toList());
+	}
+
+	/** Seleciona o slot 1, que é sempre vazio. */
+	static void maoVazia(ServerPlayer p) {
+		p.getInventory().setSelectedSlot(0);
+		p.connection.send(new ClientboundSetHeldSlotPacket(0));
 	}
 
 	private static ItemStack corneta() {
@@ -295,6 +308,7 @@ public final class Partida {
 			}
 		}
 		limpar();
+		Mapa.colocarPedestais(s, s.getPlayerList().getPlayers().size());
 		s.getPlayerList().getPlayers().forEach(Partida::enviar);
 	}
 
@@ -303,6 +317,8 @@ public final class Partida {
 			apagarCorpos();
 			placas.values().forEach(Partida::apagarEntidade);
 			presas.forEach(f -> apagarEntidade(f.entidade));
+			Mao.limpar();
+			Radar.limpar();
 		}
 		fase = Fase.PARADA;
 		restam = 0;
@@ -313,7 +329,6 @@ public final class Partida {
 		recarga.clear();
 		recargaArremesso.clear();
 		presas.clear();
-		Tarefas.limpar();
 		Ventilacao.limpar();
 		facas.forEach(f -> apagarEntidade(f.entidade));
 		facas.clear();
@@ -331,7 +346,6 @@ public final class Partida {
 		Vec3 s = Mapa.saguao();
 		teleportar(p, s, 180);
 		p.setHealth(p.getMaxHealth());
-		mandar(p, Pacotes.Tarefa.nenhuma());
 	}
 
 	/** /among impostor: quem será impostor na próxima partida (vazio = sorteio). */
@@ -372,6 +386,7 @@ public final class Partida {
 		if (s == null) return;
 		servidor = s;
 		if (s.getTickCount() % 20 == 0) Ambiente.segundo(s);
+		tirarDaLava(s);
 		if (fase == Fase.PARADA) return;
 		facasPresas();
 
@@ -381,14 +396,19 @@ public final class Partida {
 				recargaArremesso.replaceAll((id, t) -> Math.max(0, t - 1));
 				voarFacas();
 				devolverDaMaoSecundaria();
-				Tarefas.tick(s);
+				Radar.tick(s.getTickCount());
 				Ventilacao.tick();
 				if (s.getTickCount() % 10 == 0) avisarImpostores();
 			}
 			case INICIO, ANUNCIO, VOTACAO -> prender();
 			case RESULTADO -> {
 				prender();
-				if (restam == RESULTADO - 50 && expulso != null) cairNaLava();
+				if (expulso != null) {
+					int t = Mao.FIM - restam;
+					Mao.tick(s, t, vivos.contains(expulso) ? jogadores.get(expulso) : null);
+					if (t == Mao.VEREDITO) veredito();
+					if (t == Mao.VEREDITO + 14) cairNaLava();
+				}
 			}
 			default -> {
 			}
@@ -406,6 +426,7 @@ public final class Partida {
 			case VOTACAO -> apurar();
 			case RESULTADO -> {
 				if (expulso != null && vivos.contains(expulso)) cairNaLava();
+				Mao.limpar();
 				placas.values().forEach(Partida::apagarEntidade);
 				placas.clear();
 				if (!verificarVitoria()) comecarJogo();
@@ -432,7 +453,35 @@ public final class Partida {
 		facas.clear();
 		votos.clear();
 		expulso = null;
+		Radar.comecarJogo();
+		espalhar();
 		mudar(Fase.JOGO, Integer.MAX_VALUE);
+	}
+
+	/** Cada um começa numa sala diferente, longe dos outros e com a mão vazia. */
+	private static void espalhar() {
+		List<UUID> ordem = new ArrayList<>(vivos);
+		java.util.Random r = new java.util.Random(servidor.overworld().getRandom().nextLong());
+		Collections.shuffle(ordem, r);
+		List<Vec3> salas = Mapa.salasEspalhadas(ordem.size(), r);
+
+		for (int i = 0; i < ordem.size(); i++) {
+			ServerPlayer p = jogadores.get(ordem.get(i));
+			if (p == null) continue;
+			teleportar(p, salas.get(i), r.nextInt(4) * 90);
+			maoVazia(p);
+		}
+	}
+
+	/** A lava é aberta: quem cair nela sem ter sido expulso volta para a praça. */
+	private static void tirarDaLava(MinecraftServer s) {
+		if (fase == Fase.RESULTADO) return;
+		for (ServerPlayer p : s.getPlayerList().getPlayers()) {
+			if (p.gameMode() == GameType.SPECTATOR || !Mapa.construido(s) || !Mapa.naLava(p.position())) continue;
+			double x = p.getX() - 0.5, z = p.getZ() - 0.5, d = Math.max(0.01, Math.hypot(x, z));
+			teleportar(p, d < 0.1 ? Mapa.saguao() : new Vec3(0.5 + x / d * 3, Mapa.Y + 1, 0.5 + z / d * 3), p.getYRot());
+			p.clearFire();
+		}
 	}
 
 	private static void avisarImpostores() {
@@ -445,7 +494,11 @@ public final class Partida {
 					: Component.literal("⚔ Ataque em " + (t + 19) / 20 + "s").withStyle(ChatFormatting.GRAY);
 			Component jogar = ta <= 0 ? Component.literal("🗡 Arremesso pronto").withStyle(ChatFormatting.RED, ChatFormatting.BOLD)
 					: Component.literal("🗡 Arremesso em " + (ta + 19) / 20 + "s").withStyle(ChatFormatting.GRAY);
-			barra(p, Component.empty().append(ataque).append(Component.literal("   ")).append(jogar));
+			int tr = Radar.recarga(id);
+			Component radar = Radar.ligado(id) ? Component.literal("👁 Radar ligado").withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD)
+					: tr <= 0 ? Component.literal("👁 Radar pronto").withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD)
+					: Component.literal("👁 Radar em " + (tr + 19) / 20 + "s").withStyle(ChatFormatting.GRAY);
+			barra(p, Component.empty().append(ataque).append(Component.literal("   ")).append(jogar).append(Component.literal("   ")).append(radar));
 		}
 	}
 
@@ -462,38 +515,21 @@ public final class Partida {
 	}
 
 	/** Do que o jogador morreu. Os outros só veem o corpo: a não ser a faca nas costas, não dá para saber. */
-	public enum Causa { FACA, ARREMESSO, PUZZLE }
+	public enum Causa { FACA, ARREMESSO }
 
 	private static void matar(ServerPlayer vitima, Causa causa) {
 		vivos.remove(vitima.getUUID());
-		Tarefas.morreu(vitima.getUUID());
 		Vec3 pos = new Vec3(vitima.getX(), Math.floor(vitima.getY() + 0.01), vitima.getZ());
 		UUID corpo = criarCorpo(vitima, pos);
 		corpos.put(corpo, pos);
 		if (causa == Causa.ARREMESSO) facaNasCostas.put(corpo, criarFacaNasCostas(pos, vitima.getYRot()));
-		if (causa != Causa.PUZZLE) som(pos, "minecraft:entity.player.attack.crit", 1);
+		som(pos, "minecraft:entity.player.attack.crit", 1);
 		som(pos, "minecraft:entity.player.hurt", 0.8f);
 
 		vitima.getInventory().clearContent();
 		vitima.setGameMode(GameType.SPECTATOR);
-		titulo(vitima, "VOCÊ MORREU", VERMELHO, causa == Causa.PUZZLE ? "Seus corações acabaram: agora você é um fantasma"
-				: "Agora você é um fantasma: só assista", CINZA, 80);
+		titulo(vitima, "VOCÊ MORREU", VERMELHO, "Agora você é um fantasma: só assista", CINZA, 80);
 		verificarVitoria();
-	}
-
-	/** Choque ou puzzle perdido: tira corações. Se acabarem, morre como se fosse pelo impostor (fica o corpo). */
-	public static void ferir(ServerPlayer p, double coracoes) {
-		if (!vivos.contains(p.getUUID()) || fase != Fase.JOGO) return;
-		float dano = (float) (coracoes * 2);
-
-		if (p.getHealth() - dano <= 0.01f) {
-			matar(p, Causa.PUZZLE);
-			return;
-		}
-
-		p.setHealth(p.getHealth() - dano);
-		p.connection.send(new net.minecraft.network.protocol.game.ClientboundHurtAnimationPacket(p));
-		som(p, "minecraft:entity.player.hurt", 1);
 	}
 
 	/** A faca espetada nas costas de quem morreu pela faca voadora. Some junto com o corpo. */
@@ -647,7 +683,7 @@ public final class Partida {
 			if (p == null) continue;
 			ItemStack mao = p.getOffhandItem();
 			if (mao.isEmpty()) continue;
-			int slot = mao.is(Items.IRON_SWORD) ? SLOT_FACA : mao.is(Items.GOAT_HORN) ? SLOT_CORNETA : -1;
+			int slot = mao.is(Items.IRON_SWORD) ? SLOT_FACA : mao.is(Items.GOAT_HORN) ? SLOT_CORNETA : mao.is(Items.ENDER_EYE) ? SLOT_RADAR : -1;
 			if (slot < 0 || !p.getInventory().getItem(slot).isEmpty()) continue;
 			p.getInventory().setItem(slot, mao.copy());
 			p.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, ItemStack.EMPTY);
@@ -676,7 +712,7 @@ public final class Partida {
 		return id;
 	}
 
-	private static String uuidNbt(UUID id) {
+	static String uuidNbt(UUID id) {
 		long m = id.getMostSignificantBits(), l = id.getLeastSignificantBits();
 		return "[I;" + (int) (m >> 32) + "," + (int) m + "," + (int) (l >> 32) + "," + (int) l + "]";
 	}
@@ -713,7 +749,7 @@ public final class Partida {
 	private static void comecarReuniao(ServerPlayer quem) {
 		chamou = nome(quem);
 		apagarCorpos();
-		Tarefas.reuniao();
+		Radar.reuniao();
 		votos.clear();
 		expulso = null;
 		irParaOsPedestais();
@@ -728,7 +764,7 @@ public final class Partida {
 
 		for (UUID id : vivos) {
 			int i = pedestal.get(id);
-			Vec3 pp = Mapa.pedestais().get(i);
+			Vec3 pp = lugares.get(i);
 			UUID placa = UUID.randomUUID();
 			placas.put(i, placa);
 			Mapa.comando(servidor, String.format(Locale.ROOT,
@@ -779,18 +815,32 @@ public final class Partida {
 			t = "NINGUÉM SAIU";
 			sub = maior == 0 && pulos == 0 ? "Ninguém votou" : maior > 0 && maior == pulos || primeiros.size() > 1 ? "Empate" : "A maioria pulou";
 		} else {
-			boolean era = impostores.contains(expulso);
-			String nome = nome(jogadores.get(expulso));
-			t = nome.toUpperCase(Locale.ROOT);
-			sub = !Config.get().revelar_expulso ? nome + " foi expulso" : era ? nome + " era o impostor" : nome + " não era o impostor";
-			corSub = !Config.get().revelar_expulso ? CINZA : era ? VERMELHO : CIANO;
-			ServerPlayer p = jogadores.get(expulso);
-			if (p != null) teleportar(p, Mapa.acimaDaLava(), p.getYRot());
+			// Se era ou não o impostor só aparece depois da queda, junto com o gesto da mão.
+			t = nome(jogadores.get(expulso)).toUpperCase(Locale.ROOT);
+			sub = "Foi o mais votado";
 		}
 
-		for (ServerPlayer p : jogadores.values()) titulo(p, t, 0xFFFFFF, sub, corSub, RESULTADO);
-		somParaTodos(expulso == null ? "minecraft:block.note_block.bass" : "minecraft:entity.generic.burn", 1);
-		mudar(Fase.RESULTADO, RESULTADO);
+		for (ServerPlayer p : jogadores.values()) titulo(p, t, 0xFFFFFF, sub, corSub, expulso == null ? NINGUEM_SAIU : 30);
+
+		if (expulso == null) {
+			somParaTodos("minecraft:block.note_block.bass", 1);
+			mudar(Fase.RESULTADO, NINGUEM_SAIU);
+			return;
+		}
+
+		UUID placa = placas.remove(pedestal.get(expulso));
+		if (placa != null) apagarEntidade(placa);
+		ServerPlayer p = jogadores.get(expulso);
+		if (p != null) Mao.comecar(servidor, p, pedestalDe(expulso), Config.get().revelar_expulso, impostores.contains(expulso));
+		mudar(Fase.RESULTADO, Mao.FIM);
+	}
+
+	/** Joinha ou "não" da mão, com o destaque na tela. */
+	private static void veredito() {
+		if (!Config.get().revelar_expulso) return;
+		boolean era = impostores.contains(expulso);
+		String nome = nome(jogadores.get(expulso)).toUpperCase(Locale.ROOT);
+		for (ServerPlayer p : jogadores.values()) titulo(p, era ? "ERA O IMPOSTOR" : "NÃO ERA O IMPOSTOR", era ? VERDE : VERMELHO, nome, 0xFFFFFF, Mao.FIM - Mao.VEREDITO);
 	}
 
 	private static void cairNaLava() {
@@ -824,10 +874,16 @@ public final class Partida {
 	// ---------------------------------------------------------------- pedestais
 
 	private static void irParaOsPedestais() {
+		// Um pedestal para cada vivo, nem um a mais.
+		lugares = Mapa.pedestais(vivos.size());
+		Mapa.colocarPedestais(servidor, vivos.size());
+		pedestal.clear();
+		for (UUID id : jogadores.keySet()) if (vivos.contains(id)) pedestal.put(id, pedestal.size());
+
 		for (UUID id : vivos) {
 			ServerPlayer p = jogadores.get(id);
 			if (p == null) continue;
-			Vec3 pp = Mapa.pedestais().get(pedestal.get(id));
+			Vec3 pp = lugares.get(pedestal.get(id));
 			teleportar(p, pp, olharParaOCentro(pp));
 			p.clearFire();
 		}
@@ -842,7 +898,7 @@ public final class Partida {
 		for (UUID id : vivos) {
 			ServerPlayer p = jogadores.get(id);
 			if (p == null || id.equals(expulso) && fase == Fase.RESULTADO) continue;
-			Vec3 pp = Mapa.pedestais().get(pedestal.get(id));
+			Vec3 pp = lugares.get(pedestal.get(id));
 			if (p.position().distanceToSqr(pp) > 0.09) teleportar(p, pp, p.getYRot());
 		}
 	}
@@ -882,6 +938,7 @@ public final class Partida {
 	}
 
 	private static final int VERMELHO = 0xFF4D4D;
+	private static final int VERDE = 0x7CFF9E;
 	private static final int CIANO = 0x5CE1FF;
 	private static final int AMARELO = 0xFFD43B;
 	private static final int CINZA = 0xC8CDD6;
@@ -906,7 +963,7 @@ public final class Partida {
 		p.connection.send(new ClientboundSetActionBarTextPacket(texto));
 	}
 
-	private static void somParaTodos(String som, float tom) {
+	static void somParaTodos(String som, float tom) {
 		Mapa.comando(servidor, String.format(Locale.ROOT, "execute as @a at @s run playsound %s master @s ~ ~ ~ 1 %.2f", som, tom));
 	}
 
@@ -918,7 +975,7 @@ public final class Partida {
 		p.teleportTo((ServerLevel) p.level(), pos.x, pos.y, pos.z, Set.<Relative>of(), yaw, 0, false);
 	}
 
-	private static void apagarEntidade(UUID id) {
+	static void apagarEntidade(UUID id) {
 		if (servidor == null) return;
 		Entity e = servidor.overworld().getEntity(id);
 		if (e != null) e.discard();

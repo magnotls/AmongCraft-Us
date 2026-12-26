@@ -2,6 +2,6 @@
 	"required": false,
 	"package": "com.nasuke.amongcraft.client.mixin",
 	"compatibilityLevel": "JAVA_25",
-	"client": ["CriarMundoMixin", "SemAvisoDeReceitaMixin"],
+	"client": ["CriarMundoMixin", "SemAvisoDeReceitaMixin", "RadarMixin", "RadarEntidadeMixin", "MaoSecretaMixin"],
 	"injectors": {"defaultRequire": 0}
 }

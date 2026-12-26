@@ -33,7 +33,6 @@ public class JogoClientTest implements FabricClientGameTest {
 
 	@Override
 	public void runTest(ClientGameTestContext c) {
-		com.nasuke.amongcraft.Config.get().puzzle_chegar_segundos = 100000; // Os bonecos não fazem puzzles.
 		c.getInput().resizeWindow(1280, 720);
 		c.runOnClient(cliente -> {
 			cliente.options.guiScale().set(3);
@@ -54,20 +53,22 @@ public class JogoClientTest implements FabricClientGameTest {
 			c.takeScreenshot("01_saguao");
 
 			s.runCommand("gamemode spectator @a");
-			s.runCommand("tp @a 0.5 112 44 facing 0.5 60 0.5");
+			s.runCommand("tp @a[limit=1] 0.5 108 46 facing 0.5 60 4.5");
 			c.waitTicks(10);
 			mundo.getConnection().waitForChunksRender();
 			c.waitTicks(30);
 			c.takeScreenshot("02_mapa_de_cima");
-			s.runCommand("tp @a -7 72 12 facing 0.5 64 0.5");
-			c.waitTicks(30);
+			s.runCommand("tp @a[limit=1] -7 74 13 facing 0.5 64 0.5");
+			c.waitTicks(20);
 			c.takeScreenshot("03_refeitorio");
-			s.runCommand("tp @a -18 66.5 -22 facing -24 65 -26");
-			c.waitTicks(30);
-			c.takeScreenshot("04_motores");
-			s.runCommand("tp @a -6 66.5 25 facing -10 65.5 24");
-			c.waitTicks(30);
-			c.takeScreenshot("05_eletrica");
+			for (String sala : new String[] {"MOTORES", "ELÉTRICA", "COZINHA", "ESTUFA"}) {
+				s.runCommand(s.computeOnServer(x -> {
+					var q = Mapa.labirinto().salas.stream().filter(z -> z.nome.equals(sala)).findFirst().orElseThrow().centro();
+					return String.format(java.util.Locale.ROOT, "tp @a[limit=1] %d 69.5 %d facing %d 65 %d", q.x() + 3, q.z() + 4, q.x(), q.z() - 1);
+				}));
+				c.waitTicks(20);
+				c.takeScreenshot("04_sala_" + sala.toLowerCase(java.util.Locale.ROOT).replace("é", "e"));
+			}
 
 			// Partida: o jogador de verdade é o impostor, com 5 bonecos de tripulantes
 			s.runOnServer(x -> {
@@ -79,6 +80,9 @@ public class JogoClientTest implements FabricClientGameTest {
 					bonecos.add(f.getUUID());
 					bonecosP.add(f);
 					todos.add(f);
+					// Os bonecos aparecem de verdade no mundo, para os prints e o radar.
+					x.getPlayerList().broadcastAll(net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(f)));
+					x.overworld().addNewPlayer(f);
 				}
 				Partida.iniciar(x, todos, Set.of(eu(x).getUUID()));
 			});
@@ -86,15 +90,38 @@ public class JogoClientTest implements FabricClientGameTest {
 			c.takeScreenshot("06_papel_impostor");
 			s.runOnServer(x -> Partida.pular());
 			exigir(s.computeOnServer(x -> Partida.fase() == Fase.JOGO), "não começou o jogo");
+			c.waitTicks(20);
 			c.takeScreenshot("06b_slot1_vazio");
+			// Radar: contorno vermelho através das paredes, só para o impostor
+			s.runOnServer(x -> {
+				for (int i = 0; i < 20 * 46; i++) Partida.tickDeTeste(x);
+				boneco(x, 1).setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ENDER_EYE));
+				boneco(x, 2).setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SWORD));
+				exigir(com.nasuke.amongcraft.jogo.Radar.usar(eu(x)), "o radar não ligou");
+			});
+			var longe = s.computeOnServer(x -> boneco(x, 0).position());
+			s.runCommand(String.format(java.util.Locale.ROOT, "execute as @a[limit=1] at @s run tp @s ~ ~ ~ facing %.1f %.1f %.1f", longe.x, longe.y + 1, longe.z));
+			c.waitTicks(15);
+			c.takeScreenshot("06c_radar_ligado");
+			exigir(c.computeOnClient(cliente -> com.nasuke.amongcraft.client.Visao.ligada()), "a visão não chegou na tela");
+			System.out.println("TESTE|bonecos na tela: " + c.computeOnClient(cliente -> bonecos.stream().filter(b -> cliente.level.getEntity(b) != null).count()));
+			for (UUID b : bonecos) {
+				String erro = c.computeOnClient(cliente -> {
+					var e = cliente.level.getEntity(b);
+					if (e == null) return "boneco não apareceu";
+					if (!cliente.shouldEntityAppearGlowing(e)) return "sem contorno";
+					return e.getTeamColor() == 0xFF3030 ? "" : "cor errada " + e.getTeamColor();
+				});
+				exigir(erro.isEmpty(), "radar: " + erro);
+			}
 			// Faca de arremesso: depois de 1 minuto
 			s.runOnServer(x -> {
 				eu(x).getInventory().setSelectedSlot(2);
 				eu(x).connection.send(new net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket(2));
 				for (int i = 0; i < 20 * 61; i++) Partida.tickDeTeste(x);
-				boneco(x, 4).teleportTo(-12.5, Mapa.Y + 1, -1.5);
+				boneco(x, 4).teleportTo(5.5, Mapa.Y + 1, -7.5);
 			});
-			s.runCommand("tp @a -12.5 65 -9.5 facing -12.5 65 -1.5");
+			s.runCommand("tp @a[limit=1] -6.5 65 -7.5 facing 5.5 65 -7.5");
 			c.waitTicks(15);
 			s.runOnServer(x -> {
 				System.out.println("TESTE|eu em " + eu(x).position() + " olhando " + eu(x).getLookAngle() + ", boneco em " + boneco(x, 4).position()
@@ -109,29 +136,31 @@ public class JogoClientTest implements FabricClientGameTest {
 			exigir(s.computeOnServer(x -> !Partida.vivos().contains(bonecos.get(4))), "a faca não acertou o boneco");
 			c.takeScreenshot("07b_faca_acertou");
 			exigir(s.computeOnServer(x -> Partida.corpos().stream().anyMatch(Partida::temFacaNasCostas)), "sem faca nas costas");
-			s.runCommand("tp @a -11.2 65 -4.8 facing -12.5 65 -1.5");
+			s.runCommand("tp @a[limit=1] 3 65 -6 facing 5.5 65 -7.5");
 			c.waitTicks(15);
 			c.takeScreenshot("07c_faca_nas_costas");
 			// Faca na parede
 			s.runOnServer(x -> {
 				for (int i = 0; i < 20 * 61; i++) Partida.tickDeTeste(x);
 			});
-			s.runCommand("tp @a -12.5 65 -9.5 facing -20 65 -9.5");
+			s.runCommand("tp @a[limit=1] -1.5 65 -8.5 facing -1.5 65 -20");
 			c.waitTicks(10);
 			s.runOnServer(x -> exigir(Partida.arremessar(eu(x)), "não jogou a segunda faca"));
 			c.waitTicks(10);
 			exigir(s.computeOnServer(x -> Partida.facasNaParede()) == 1, "a faca não ficou na parede");
-			s.runCommand("tp @a -12.5 65 -11.5 facing -15 66.2 -9.5");
+			s.runCommand("tp @a[limit=1] -3.5 65 -9.5 facing -1.5 66.2 -11.5");
 			c.waitTicks(10);
 			c.takeScreenshot("07d_faca_na_parede");
+			// O radar na mão dos outros não aparece; a faca, sim
+			exigir(c.computeOnClient(cliente -> cliente.level.getEntity(bonecos.get(1)) instanceof net.minecraft.world.entity.player.Player p && p.getMainHandItem().isEmpty()), "dá para ver o radar na mão dos outros");
 			// Ventilação
 			var v0 = Mapa.ventilacoes().get(0).pos();
 			var v3 = Mapa.ventilacoes().get(3).pos();
-			s.runCommand(String.format(java.util.Locale.ROOT, "tp @a %.1f %.1f %.1f facing %d 65 %d", v0.getX() + 1.5, v0.getY() + 0.0, v0.getZ() + 0.5, v0.getX(), v0.getZ()));
+			s.runCommand(String.format(java.util.Locale.ROOT, "tp @a[limit=1] %.1f %.1f %.1f facing %d 65 %d", v0.getX() + 1.5, v0.getY() + 0.0, v0.getZ() + 0.5, v0.getX(), v0.getZ()));
 			c.waitTicks(10);
 			c.takeScreenshot("07e_alcapao_ventilacao");
 			s.runOnServer(x -> exigir(com.nasuke.amongcraft.jogo.Ventilacao.clicou(eu(x), v0), "não reconheceu a ventilação"));
-			s.runCommand(String.format(java.util.Locale.ROOT, "tp @a %.1f %.1f %.1f", v0.getX() + 0.5, v0.getY() + 0.2, v0.getZ() + 0.5));
+			s.runCommand(String.format(java.util.Locale.ROOT, "tp @a[limit=1] %.1f %.1f %.1f", v0.getX() + 0.5, v0.getY() + 0.2, v0.getZ() + 0.5));
 			c.waitFor(cliente -> cliente.gui.screen() instanceof com.nasuke.amongcraft.client.TelaVentilacao, 100);
 			c.waitTicks(5);
 			c.takeScreenshot("07f_menu_ventilacao");
@@ -144,16 +173,16 @@ public class JogoClientTest implements FabricClientGameTest {
 			c.takeScreenshot("07g_saiu_na_ventilacao");
 			s.runOnServer(x -> {
 				ServerPlayer v = boneco(x, 0);
-				v.teleportTo(-24.5, Mapa.Y + 1, -20.5);
+				v.teleportTo(3.5, Mapa.Y + 1, 9.5);
 				exigir(Partida.atacar(eu(x), v), "não matou o boneco");
 			});
-			s.runCommand("tp @a -21.5 65 -17.5 facing -24.5 64.6 -20.5");
+			s.runCommand("tp @a[limit=1] 2.5 65 6.5 facing 3.5 64.6 9.5");
 			c.waitTicks(40);
 			c.takeScreenshot("07_corpo");
 
 			s.runOnServer(x -> {
 				ServerPlayer achou = boneco(x, 1);
-				achou.teleportTo(-23.5, Mapa.Y + 1, -20.5);
+				achou.teleportTo(4.5, Mapa.Y + 1, 9.5);
 				exigir(Partida.reportar(achou), "não reportou");
 			});
 			c.waitTicks(12);
@@ -164,6 +193,7 @@ public class JogoClientTest implements FabricClientGameTest {
 				Partida.votar(boneco(x, 1), bonecos.get(3));
 				Partida.votar(boneco(x, 2), bonecos.get(3));
 				Partida.votar(boneco(x, 3), ReuniaoPayload.PULAR);
+				exigir(Mapa.contarPedestais(x) == 4, "pedestais: " + Mapa.contarPedestais(x));
 			});
 			c.waitTicks(30);
 			c.takeScreenshot("10_votacao");
@@ -178,7 +208,7 @@ public class JogoClientTest implements FabricClientGameTest {
 			c.takeScreenshot("11_votou");
 			c.runOnClient(cliente -> cliente.gui.setScreen(null));
 			var alvo = s.computeOnServer(x -> Partida.pedestalDe(bonecos.get(3)));
-			s.runCommand(String.format(java.util.Locale.ROOT, "execute as @a at @s run tp @s ~ ~ ~ facing %.2f %.2f %.2f", alvo.x, alvo.y + 2.5, alvo.z));
+			s.runCommand(String.format(java.util.Locale.ROOT, "execute as @a[limit=1] at @s run tp @s ~ ~ ~ facing %.2f %.2f %.2f", alvo.x, alvo.y + 2.5, alvo.z));
 			c.waitTicks(20);
 			c.takeScreenshot("12_numeros_nas_cabecas");
 			c.getInput().resizeWindow(608, 1080);
@@ -188,13 +218,14 @@ public class JogoClientTest implements FabricClientGameTest {
 			// Todos votaram: a reunião acaba sozinha 3 segundos depois.
 			for (int i = 0; i < 200 && !s.computeOnServer(x -> Partida.fase() == Fase.RESULTADO); i++) c.waitTick();
 			exigir(s.computeOnServer(x -> bonecos.get(3).equals(Partida.expulso())), "não expulsou quem tinha mais votos");
-			c.waitTicks(30);
-			c.takeScreenshot("14_expulso");
-			c.getInput().resizeWindow(608, 1080);
-			c.waitTicks(10);
-			c.takeScreenshot("14b_expulso_vertical");
-			c.getInput().resizeWindow(1280, 720);
-			s.runOnServer(x -> Partida.pular());
+			// A mão, momento por momento
+			String[] cenas = {"14a_desce", "14b_agarra", "14c_levanta", "14d_leva", "14e_em_cima", "14f_solta", "14g_na_lava", "14h_nao_1", "14i_nao_2", "14j_sobe"};
+			int[] espera = {6, 7, 6, 6, 12, 14, 6, 14, 4, 12};
+			for (int i = 0; i < cenas.length; i++) {
+				c.waitTicks(espera[i]);
+				c.takeScreenshot(cenas[i]);
+			}
+			for (int i = 0; i < 200 && s.computeOnServer(x -> Partida.fase() == Fase.RESULTADO); i++) c.waitTick();
 			exigir(s.computeOnServer(x -> Partida.fase() == Fase.JOGO), "não voltou ao jogo");
 			s.runOnServer(x -> {
 				for (int k = 1; k <= 4 && Partida.fase() == Fase.JOGO; k++) {
@@ -209,29 +240,40 @@ public class JogoClientTest implements FabricClientGameTest {
 			s.runOnServer(x -> Partida.encerrar(x));
 			c.waitTicks(10);
 
-			// O aviso de puzzle no alto da tela
-			var est = Mapa.estacao("ELÉTRICA").pos();
-			c.runOnClient(cliente -> com.nasuke.amongcraft.client.EstadoTarefa.receber(
-					new com.nasuke.amongcraft.rede.Pacotes.Tarefa(1, com.nasuke.amongcraft.jogo.Puzzle.FIOS.ordinal(), est.getX(), est.getY(), est.getZ(), 42)));
-			c.waitTicks(5);
-			c.takeScreenshot("16_aviso_puzzle");
-			c.runOnClient(cliente -> com.nasuke.amongcraft.client.EstadoTarefa.receber(com.nasuke.amongcraft.rede.Pacotes.Tarefa.nenhuma()));
-
-			// Os 11 puzzles
-			for (var pz : com.nasuke.amongcraft.jogo.Puzzle.values()) {
-				c.runOnClient(cliente -> {
-					var tela = new com.nasuke.amongcraft.client.TelaPuzzle(pz, 42);
-					tela.deMentira = true;
-					cliente.gui.setScreen(tela);
-				});
-				c.waitTicks(pz == com.nasuke.amongcraft.jogo.Puzzle.SEQUENCIA ? 22 : 5);
-				c.takeScreenshot("17_puzzle_" + pz.name().toLowerCase(java.util.Locale.ROOT));
-			}
-			c.getInput().resizeWindow(608, 1080);
-			c.waitTicks(10);
-			c.takeScreenshot("18_puzzle_vertical");
-			c.getInput().resizeWindow(1280, 720);
+			// Agora o expulso é o próprio jogador: a câmera dele, o joinha e a tela em pé
+			s.runOnServer(x -> {
+				List<ServerPlayer> todos = new ArrayList<>(bonecosP);
+				todos.add(eu(x));
+				Partida.iniciar(x, todos, Set.of(eu(x).getUUID()));
+				Partida.pular();
+				exigir(Partida.emergencia(boneco(x, 0)), "sem emergência");
+				Partida.pular();
+				for (int k = 0; k < 5; k++) Partida.votar(boneco(x, k), eu(x).getUUID());
+				Partida.votar(eu(x), ReuniaoPayload.PULAR);
+				exigir(Mapa.contarPedestais(x) == 6, "pedestais: " + Mapa.contarPedestais(x));
+			});
+			for (int i = 0; i < 200 && !s.computeOnServer(x -> Partida.fase() == Fase.RESULTADO); i++) c.waitTick();
 			c.runOnClient(cliente -> cliente.gui.setScreen(null));
+			c.waitTicks(20);
+			c.takeScreenshot("16a_preso_em_primeira_pessoa");
+			exigir(s.computeOnServer(x -> eu(x).isPassenger()), "o jogador não foi preso pela mão");
+			c.waitTicks(20);
+			c.takeScreenshot("16b_em_cima_da_lava");
+			c.waitTicks(22);
+			c.takeScreenshot("16c_dentro_da_lava");
+			exigir(s.computeOnServer(x -> Math.hypot(eu(x).getX() - 0.5, eu(x).getZ() - 0.5) < 1.5 && eu(x).getY() < Mapa.Y + 1.5), "não caiu na lava");
+			for (int i = 0; i < 60 && s.computeOnServer(x -> Partida.vivos().contains(eu(x).getUUID())); i++) c.waitTick();
+			s.runCommand("tp @a[limit=1] 5.5 68 8.5 facing 0.5 68.5 0.5");
+			c.getInput().resizeWindow(608, 1080);
+			c.waitTicks(5);
+			c.takeScreenshot("16d_joinha_vertical");
+			c.getInput().resizeWindow(1280, 720);
+			c.waitTicks(3);
+			c.takeScreenshot("16e_joinha");
+			for (int i = 0; i < 200 && !s.computeOnServer(x -> Partida.fase() == Fase.FIM); i++) c.waitTick();
+			exigir(s.computeOnServer(x -> Partida.fase() == Fase.FIM && Partida.venceuTripulacao()), "a tripulação não venceu");
+			s.runOnServer(x -> Partida.encerrar(x));
+			c.waitTicks(10);
 			System.out.println("TESTE|tudo certo");
 		}
 	}

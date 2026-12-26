@@ -27,7 +27,7 @@ jobs:
         if: always()
         run: |
           CP=$(find ~/.gradle .gradle -name '*.jar' \( -path '*minecraft*' -o -path '*authlib*' \) | tr '\n' ':')
-          for c in net.minecraft.client.gui.screens.worldselection.WorldCreationUiState com.mojang.authlib.GameProfile net.minecraft.world.level.levelgen.flat.FlatLevelGeneratorSettings net.minecraft.gametest.framework.GameTestHelper net.minecraft.server.level.ServerPlayer; do echo "## $c"; javap -cp "$CP" -protected -constants $c | grep -iE "WorldType|PresetList|body|texture|get\\(|name|propert|getLayers|makeMock|gameMode|teleportTo|class" || true; done; javap -cp "$CP" net.minecraft.world.level.block.Blocks | grep -iE "white|cyan" | head -20 || true
+          for c in net.minecraft.client.Minecraft net.minecraft.world.entity.Entity net.minecraft.client.multiplayer.ClientPacketListener net.minecraft.world.item.ItemCooldowns net.minecraft.server.level.ServerLevel net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket net.minecraft.world.entity.LivingEntity; do echo "## $c"; javap -cp "$CP" -protected $c | grep -E "shouldEntityAppear|TeamColor|shouldRender|handleSetEquipment|addCooldown|addNewPlayer|addPlayer|createPlayer|MotionPacket|setItemSlot|startRiding|getValue" || true; done
       - uses: actions/upload-artifact@v7
         with:
           name: mod
