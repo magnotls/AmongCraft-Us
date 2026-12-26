@@ -50,6 +50,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import com.nasuke.amongcraft.AmongCraft;
 import com.nasuke.amongcraft.Config;
 import com.nasuke.amongcraft.mapa.Mapa;
+import com.nasuke.amongcraft.mapa.Portas;
 import com.nasuke.amongcraft.rede.Pacotes;
 import com.nasuke.amongcraft.rede.ReuniaoPayload;
 import com.nasuke.amongcraft.rede.TituloPayload;
@@ -66,6 +67,7 @@ public final class Partida {
 	private static final int SLOT_RADAR = 3;
 
 	private static MinecraftServer servidor;
+	private static boolean mapaPronto;
 	private static Fase fase = Fase.PARADA;
 	private static int restam;
 	/** Na ordem de entrada; a posição na lista é o pedestal de cada um. */
@@ -105,6 +107,8 @@ public final class Partida {
 			Ambiente.preparar(s);
 			Mapa.gerar(s.overworld().getSeed());
 			if (Mapa.mundoVazio(s) && !Mapa.construido(s)) Mapa.construir(s);
+			mapaPronto = Mapa.construido(s);
+			Portas.limpar();
 		});
 		ServerLifecycleEvents.SERVER_STOPPING.register(s -> limpar());
 		ServerPlayConnectionEvents.JOIN.register((conexao, envio, s) -> {
@@ -232,6 +236,7 @@ public final class Partida {
 		limpar();
 		servidor = s;
 		if (!Mapa.construido(s)) Mapa.construir(s);
+		mapaPronto = true;
 		List<ServerPlayer> lista = new ArrayList<>(todos);
 		RandomSource sorte = s.overworld().getRandom();
 		Collections.shuffle(lista, new java.util.Random(sorte.nextLong()));
@@ -386,7 +391,13 @@ public final class Partida {
 		if (s == null) return;
 		servidor = s;
 		if (s.getTickCount() % 20 == 0) Ambiente.segundo(s);
-		tirarDaLava(s);
+		if (mapaPronto) {
+			tirarDaLava(s);
+			// Junta os da partida com os que estão no mundo (os bonecos dos testes não entram na lista do servidor).
+			Set<ServerPlayer> todos = new HashSet<>(s.getPlayerList().getPlayers());
+			todos.addAll(jogadores.values());
+			Portas.tick(s.overworld(), todos);
+		}
 		if (fase == Fase.PARADA) return;
 		facasPresas();
 
@@ -477,7 +488,7 @@ public final class Partida {
 	private static void tirarDaLava(MinecraftServer s) {
 		if (fase == Fase.RESULTADO) return;
 		for (ServerPlayer p : s.getPlayerList().getPlayers()) {
-			if (p.gameMode() == GameType.SPECTATOR || !Mapa.construido(s) || !Mapa.naLava(p.position())) continue;
+			if (p.gameMode() == GameType.SPECTATOR || !Mapa.naLava(p.position())) continue;
 			double x = p.getX() - 0.5, z = p.getZ() - 0.5, d = Math.max(0.01, Math.hypot(x, z));
 			teleportar(p, d < 0.1 ? Mapa.saguao() : new Vec3(0.5 + x / d * 3, Mapa.Y + 1, 0.5 + z / d * 3), p.getYRot());
 			p.clearFire();

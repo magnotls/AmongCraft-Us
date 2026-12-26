@@ -14,6 +14,7 @@ Mod de Among Us para Minecraft Java **26.3** (Fabric). Todos os jogadores precis
 - A reunião dura 60 s e já dá para votar desde o começo; se todos votarem, acaba antes. O menu abre sozinho (tecla **F** reabre).
   Clique no rosto e em **VOTAR**, ou em **PULAR**. O número de votos aparece em cima da cabeça.
 - **Radar** (slot 4, só do impostor): botão direito mostra os tripulantes através das paredes por 10 s. Recarga de 45 s. Os outros não veem o item na mão dele.
+- As portas se fecham sozinhas depois que alguém passa.
 - **Ventilação:** o impostor clica no alçapão de ferro e escolhe a saída (recarga de 10 s).
 - No começo e depois de cada reunião, cada um nasce numa sala diferente.
 - O mais votado é levado pela **mão branca** até a lava. Depois a luva aparece na tela de todos, como o totem: joinha = era o impostor, nãozinho = não era. Empate ou maioria pulando: ninguém sai.

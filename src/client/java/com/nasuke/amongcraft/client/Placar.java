@@ -15,7 +15,7 @@ final class Placar {
 	static void desenhar(GuiGraphicsExtractor g, DeltaTracker tempo) {
 		ReuniaoPayload r = EstadoReuniao.atual();
 		Minecraft cliente = Minecraft.getInstance();
-		if (!r.emReuniao() || r.fase() == Fase.ANUNCIO || cliente.gui.screen() instanceof TelaVotacao) return;
+		if (!r.emReuniao() || LuvaNaTela.aparecendo() || r.fase() == Fase.ANUNCIO || cliente.gui.screen() instanceof TelaVotacao) return;
 		float e = Desenho.ampliar(g.guiWidth(), g.guiHeight());
 		float l = g.guiWidth() / e;
 		g.pose().pushMatrix();

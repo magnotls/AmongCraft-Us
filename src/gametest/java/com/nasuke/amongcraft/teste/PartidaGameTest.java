@@ -225,6 +225,21 @@ public class PartidaGameTest {
 		for (int i = 0; i < 20 * 6; i++) tick(s);
 		h.assertTrue(Radar.usar(imp), "o radar não recarregou");
 
+		// Porta: fica aberta com alguém no vão e fecha assim que ele passa
+		Labirinto.Porta pt = Mapa.labirinto().portas.get(0);
+		var pp = new net.minecraft.core.BlockPos(pt.x(), Mapa.Y + 1, pt.z());
+		var door = net.minecraft.world.level.block.DoorBlock.OPEN;
+		((net.minecraft.world.level.block.DoorBlock) Blocks.OAK_DOOR).setOpen(null, s.overworld(), s.overworld().getBlockState(pp), pp, true);
+		for (int i = 0; i < 20; i++) tick(s);
+		h.assertTrue(s.overworld().getBlockState(pp).getValue(door), "a porta fechou antes de alguém passar");
+		js.get(2).teleportTo(pt.x() + 0.5, Mapa.Y + 1, pt.z() + 0.5);
+		for (int i = 0; i < 10; i++) tick(s);
+		h.assertTrue(s.overworld().getBlockState(pp).getValue(door), "a porta fechou em cima do jogador");
+		js.get(2).teleportTo(pt.x() + (pt.noX() ? 1.5 : 0.5), Mapa.Y + 1, pt.z() + (pt.noX() ? 0.5 : 1.5));
+		tick(s);
+		h.assertFalse(s.overworld().getBlockState(pp).getValue(door), "a porta não fechou depois que ele passou");
+		h.assertFalse(s.overworld().getBlockState(pp.above()).getValue(door), "a parte de cima da porta ficou aberta");
+
 		// Ventilação: só o impostor, recarga de 10 s
 		Mapa.Ponto v0 = Mapa.ventilacoes().get(0), v3 = Mapa.ventilacoes().get(3);
 		imp.teleportTo(v0.pos().getX() + 0.5, v0.pos().getY() + 0.2, v0.pos().getZ() + 0.5);
