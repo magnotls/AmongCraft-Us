@@ -756,6 +756,9 @@ public final class Partida {
 
 		for (ServerPlayer p : jogadores.values()) {
 			titulo(p, "REUNIÃO", AMARELO, "Por: " + chamou, CINZA, ANUNCIO + 10);
+			// Mão vazia e sem os tempos na tela: na reunião ninguém vê a faca do impostor.
+			maoVazia(p);
+			barra(p, Component.empty());
 			if (vivos.contains(p.getUUID())) p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 35, 0, false, false, false));
 		}
 
@@ -946,7 +949,7 @@ public final class Partida {
 	private static void titulo(ServerPlayer p, String t, int cor, String sub, int corSub, int ticks) {
 		try {
 			if (ServerPlayNetworking.canSend(p, TituloPayload.TYPE)) {
-				ServerPlayNetworking.send(p, new TituloPayload(t, cor, sub, corSub, ticks));
+				ServerPlayNetworking.send(p, new TituloPayload(t, cor, sub, corSub, ticks, fase == Fase.VOTACAO || fase == Fase.RESULTADO));
 				return;
 			}
 		} catch (RuntimeException e) {

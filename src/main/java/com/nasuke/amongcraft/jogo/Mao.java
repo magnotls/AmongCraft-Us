@@ -91,7 +91,7 @@ final class Mao {
 			boolean vermelha = i / 3 == 1;
 			Mapa.comando(s, String.format(Locale.ROOT,
 					"summon minecraft:block_display %.3f %.3f %.3f {UUID:%s,teleport_duration:1,interpolation_duration:1,brightness:{sky:15,block:15},view_range:3f,"
-							+ "Glowing:1b,glow_color_override:1315860,block_state:{Name:\"minecraft:%s\"},transformation:%s,Tags:[\"acu_mao\"]}",
+							+ "Glowing:1b,glow_color_override:1315860,block_state:\"minecraft:%s\",transformation:%s,Tags:[\"acu_mao\"]}",
 					pos.x, pos.y, pos.z, Partida.uuidNbt(id), vermelha ? "red_concrete" : "white_concrete", m[i]));
 		}
 		ultimaPose = String.join("", m);

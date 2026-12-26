@@ -42,7 +42,7 @@ final class Titulo {
 		int a = (int) (alfa * 255) << 24;
 		float e = Desenho.ampliar(g.guiWidth(), g.guiHeight());
 		float meio = g.guiWidth() / e / 2f;
-		float y = g.guiHeight() / e * 0.30f;
+		float y = g.guiHeight() / e * (atual.embaixo() ? 0.56f : 0.30f);
 		float largura = g.guiWidth() / e - 16;
 		g.pose().pushMatrix();
 		g.pose().scale(e);

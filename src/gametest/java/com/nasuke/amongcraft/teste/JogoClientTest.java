@@ -83,6 +83,7 @@ public class JogoClientTest implements FabricClientGameTest {
 					// Os bonecos aparecem de verdade no mundo, para os prints e o radar.
 					x.getPlayerList().broadcastAll(net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(f)));
 					x.overworld().addNewPlayer(f);
+					Mapa.comando(x, "team join acu " + n);
 				}
 				Partida.iniciar(x, todos, Set.of(eu(x).getUUID()));
 			});
@@ -218,7 +219,9 @@ public class JogoClientTest implements FabricClientGameTest {
 			// Todos votaram: a reunião acaba sozinha 3 segundos depois.
 			for (int i = 0; i < 200 && !s.computeOnServer(x -> Partida.fase() == Fase.RESULTADO); i++) c.waitTick();
 			exigir(s.computeOnServer(x -> bonecos.get(3).equals(Partida.expulso())), "não expulsou quem tinha mais votos");
-			// A mão, momento por momento
+			// A mão, momento por momento, vista do pedestal
+			exigir(s.computeOnServer(x -> eu(x).getInventory().getSelectedSlot()) == 0, "faca na mão durante a reunião");
+			s.runCommand("execute as @a[limit=1] at @s run tp @s ~ ~ ~ facing 0.5 68.8 0.5");
 			String[] cenas = {"14a_desce", "14b_agarra", "14c_levanta", "14d_leva", "14e_em_cima", "14f_solta", "14g_na_lava", "14h_nao_1", "14i_nao_2", "14j_sobe"};
 			int[] espera = {6, 7, 6, 6, 12, 14, 6, 14, 4, 12};
 			for (int i = 0; i < cenas.length; i++) {
@@ -228,6 +231,8 @@ public class JogoClientTest implements FabricClientGameTest {
 			for (int i = 0; i < 200 && s.computeOnServer(x -> Partida.fase() == Fase.RESULTADO); i++) c.waitTick();
 			exigir(s.computeOnServer(x -> Partida.fase() == Fase.JOGO), "não voltou ao jogo");
 			s.runOnServer(x -> {
+				exigir(eu(x).getInventory().getSelectedSlot() == 0, "não voltou para o slot 1 depois da reunião");
+				eu(x).getInventory().setSelectedSlot(2);
 				for (int k = 1; k <= 4 && Partida.fase() == Fase.JOGO; k++) {
 					if (!Partida.vivos().contains(bonecos.get(k))) continue;
 					for (int i = 0; i < 20 * 26; i++) Partida.tickDeTeste(x);
@@ -263,7 +268,7 @@ public class JogoClientTest implements FabricClientGameTest {
 			c.takeScreenshot("16c_dentro_da_lava");
 			exigir(s.computeOnServer(x -> Math.hypot(eu(x).getX() - 0.5, eu(x).getZ() - 0.5) < 1.5 && eu(x).getY() < Mapa.Y + 1.5), "não caiu na lava");
 			for (int i = 0; i < 60 && s.computeOnServer(x -> Partida.vivos().contains(eu(x).getUUID())); i++) c.waitTick();
-			s.runCommand("tp @a[limit=1] 5.5 68 8.5 facing 0.5 68.5 0.5");
+			s.runCommand("tp @a[limit=1] 5.5 68 8.5 facing 0.5 69.2 0.5");
 			c.getInput().resizeWindow(608, 1080);
 			c.waitTicks(5);
 			c.takeScreenshot("16d_joinha_vertical");
