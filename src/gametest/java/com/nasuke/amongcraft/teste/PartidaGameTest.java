@@ -106,6 +106,8 @@ public class PartidaGameTest {
 		h.assertTrue(Math.hypot(imp.getX() - 0.5, imp.getZ() - 0.5) < 0.6 && imp.getY() > Mapa.Y + 4, "a mão não levou o expulso para cima da lava: " + imp.position());
 		h.assertTrue(Partida.vivos().contains(imp.getUUID()), "morreu antes de cair");
 		for (int i = 0; i < 38; i++) tick(s);
+		h.assertTrue(s.overworld().getEntities((net.minecraft.world.entity.Entity) null, new net.minecraft.world.phys.AABB(-20, 60, -20, 20, 110, 20),
+				e -> e.entityTags().contains("acu_mao")).isEmpty(), "a mão não foi embora");
 		h.assertFalse(Partida.vivos().contains(imp.getUUID()), "não morreu na lava");
 		Partida.pular();
 		h.assertTrue(Partida.fase() == Fase.FIM && Partida.venceuTripulacao(), "tripulação não venceu");

@@ -17,8 +17,8 @@ import net.minecraft.world.phys.Vec3;
 import com.nasuke.amongcraft.mapa.Mapa;
 
 /**
- * A luva branca gigante que desce do céu, pega o expulso, solta na lava e dá o veredito: joinha se era o
- * impostor, "não" com o dedo se não era. É feita de block_display, todos no mesmo ponto (o punho), e cada
+ * A luva branca gigante que desce do céu, pega o expulso, solta na lava e vai embora. O veredito (joinha ou
+ * "não") aparece depois na tela de cada jogador. É feita de block_display, todos no mesmo ponto (o punho), e cada
  * parte tem a sua matriz. O jogador vai montado num item_display invisível, para o movimento ficar liso.
  */
 final class Mao {
@@ -28,9 +28,10 @@ final class Mao {
 	private static final int LEVANTOU = 21;
 	private static final int EM_CIMA = 33;
 	static final int SOLTOU = 54;
-	static final int VEREDITO = 66;
-	private static final int SOBE = 98;
-	static final int FIM = 110;
+	private static final int SOBE = 58;
+	private static final int SUMIU = 68;
+	static final int VEREDITO = 68;
+	static final int FIM = 118;
 
 	/** Tamanho de uma unidade do modelo, em blocos: a luva inteira tem uns 5 blocos. */
 	private static final float ESCALA = 0.28f;
@@ -52,11 +53,6 @@ final class Mao {
 			{-3, 6.6f, -1.2f, 14, -30, 26, 4.2f}, {0, 6.6f, -1.2f, 0, -30, 26, 4.2f}, {3, 6.6f, -1.2f, -14, -30, 26, 4.2f}, {3.6f, 4, 1.8f, -8, 66, -30, 4.2f}});
 	private static final Pose FECHADA = new Pose(180, 0, 0, new float[][] {
 			{-3, 6.6f, -1.2f, 9, -26, 62, 4.6f}, {0, 6.6f, -1.2f, 0, -26, 62, 4.6f}, {3, 6.6f, -1.2f, -9, -26, 62, 4.6f}, {3.4f, 4.6f, 1.8f, 12, 42, -66, 4.2f}});
-	private static final Pose JOINHA = new Pose(90, 0, -5, new float[][] {
-			{-3, 6.4f, 0, 0, 92, 88, 3.4f}, {0, 6.4f, 0, 0, 92, 88, 3.4f}, {3, 6.4f, 0, 0, 92, 88, 3.4f}, {3.6f, 2.6f, .6f, -88, 0, 0, 4.4f}});
-	private static final Pose NAO = new Pose(0, -1, -6, new float[][] {
-			{-3, 6.4f, 0, 0, 92, 88, 3.4f}, {0, 6.4f, 0, 0, 92, 88, 3.4f}, {3, 6.6f, 0, 0, 0, 0, 4.4f}, {4, 1.6f, 2.9f, 62, 4, 0, 4.4f}});
-
 	private static final int PARTES = 11;
 	private static final List<UUID> caixas = new ArrayList<>();
 	private static UUID assento;
@@ -64,20 +60,16 @@ final class Mao {
 	private static Vec3 origem;
 	private static Vec3 pos;
 	private static float yaw;
-	private static boolean revelar;
-	private static boolean impostor;
 	private static String ultimaPose = "";
 
 	private Mao() {
 	}
 
 	/** Começa a cena. {@code de} = pedestal do expulso. */
-	static void comecar(MinecraftServer s, ServerPlayer p, Vec3 de, boolean revela, boolean eraImpostor) {
+	static void comecar(MinecraftServer s, ServerPlayer p, Vec3 de) {
 		limpar();
 		presa = p.getUUID();
 		origem = de;
-		revelar = revela;
-		impostor = eraImpostor;
 		yaw = (float) Math.atan2(0.5 - de.x, 0.5 - de.z);
 		pos = punho(de).add(0, 13, 0);
 		assento = UUID.randomUUID();
@@ -100,7 +92,7 @@ final class Mao {
 
 	/** Uma parte da cena. {@code t} = ticks desde o começo. */
 	static void tick(MinecraftServer s, int t, ServerPlayer p) {
-		if (caixas.isEmpty()) return;
+		if (origem == null) return;
 		Vec3 lava = new Vec3(0.5, origem.y + SUBIDA, 0.5);
 
 		// Onde estão os pés do preso
@@ -110,32 +102,24 @@ final class Mao {
 
 		// A luva
 		if (t <= CHEGOU) pos = punho(pes).add(0, 13 * (1 - suave(t / (float) CHEGOU)), 0);
-		else if (t <= SOLTOU + 3) pos = punho(pes);
-		else if (t <= SOBE) pos = new Vec3(0.5, lava.y + PES - 2 * suave((t - SOLTOU - 3) / 9f), 0.5);
-		else pos = pos.add(0, 0.25 * (t - SOBE), 0);
+		else if (t <= SOBE) pos = punho(pes);
+		else pos = pos.add(0, 0.35 * (t - SOBE), 0);
 
-		Pose gesto = !revelar ? ABERTA : impostor ? JOINHA : NAO;
+		if (t >= SUMIU) {
+			caixas.forEach(Partida::apagarEntidade);
+			caixas.clear();
+		}
+
 		Pose pose = t <= CHEGOU ? ABERTA
 				: t <= SOLTOU ? Pose.entre(ABERTA, FECHADA, suave((t - CHEGOU) / (float) (FECHOU - CHEGOU)))
-				: t <= SOLTOU + 4 ? Pose.entre(FECHADA, ABERTA, (t - SOLTOU) / 4f)
-				: Pose.entre(ABERTA, gesto, suave((t - SOLTOU - 4) / 7f));
-		float balanco = 0;
-		if (t > EM_CIMA && t <= SOLTOU) balanco = 5 * (float) Math.sin((t - EM_CIMA) * 0.75);
-		if (t > VEREDITO && revelar) balanco = impostor ? 0 : 20 * (float) Math.sin((t - VEREDITO) * 0.62);
-		if (t > VEREDITO && t <= SOBE && revelar && impostor) pos = pos.add(0, 0.25 * Math.abs(Math.sin((t - VEREDITO) * 0.35)) - 0.12, 0);
-
-		// No veredito a luva encara cada jogador, de qualquer lado do círculo.
-		if (t == SOLTOU + 5) {
-			yaw = 0;
-			ultimaPose = "";
-		}
+				: Pose.entre(FECHADA, ABERTA, Math.min(1, (t - SOLTOU) / 4f));
+		float balanco = t > EM_CIMA && t <= SOLTOU ? 5 * (float) Math.sin((t - EM_CIMA) * 0.75) : 0;
 		String[] m = matrizes(pose, balanco);
 		String junta = String.join("", m);
 		boolean mudou = !junta.equals(ultimaPose);
 		ultimaPose = junta;
-		String extra = t == SOLTOU + 5 ? "billboard:\"vertical\"," : "";
 		for (int i = 0; i < caixas.size(); i++) {
-			if (mudou) Mapa.comando(s, "data merge entity " + caixas.get(i) + " {" + extra + "start_interpolation:0,interpolation_duration:1,transformation:" + m[i] + "}");
+			if (mudou) Mapa.comando(s, "data merge entity " + caixas.get(i) + " {start_interpolation:0,interpolation_duration:1,transformation:" + m[i] + "}");
 			mover(s, caixas.get(i), pos);
 		}
 
@@ -177,7 +161,6 @@ final class Mao {
 			Mapa.comando(s, "particle minecraft:lava 0.5 " + (Mapa.Y + 1.1) + " 0.5 0.8 0.2 0.8 0 40 force");
 			Mapa.comando(s, "particle minecraft:large_smoke 0.5 " + (Mapa.Y + 1.3) + " 0.5 0.7 0.3 0.7 0.02 25 force");
 		}
-		if (t == VEREDITO && revelar) Partida.somParaTodos(impostor ? "minecraft:entity.player.levelup" : "minecraft:entity.villager.no", impostor ? 1.1f : 0.8f);
 	}
 
 	private static Vec3 punho(Vec3 pes) {
@@ -187,10 +170,6 @@ final class Mao {
 	private static void mover(MinecraftServer s, UUID id, Vec3 para) {
 		Entity e = s.overworld().getEntity(id);
 		if (e != null && e.position().distanceToSqr(para) > 1e-8) e.teleportTo(para.x, para.y, para.z);
-	}
-
-	static boolean ativa() {
-		return !caixas.isEmpty();
 	}
 
 	static void limpar() {
@@ -203,6 +182,7 @@ final class Mao {
 		}
 		assento = null;
 		presa = null;
+		origem = null;
 	}
 
 	// ---------------------------------------------------------------- modelo

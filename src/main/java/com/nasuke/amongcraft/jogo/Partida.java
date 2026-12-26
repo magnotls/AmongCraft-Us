@@ -407,7 +407,7 @@ public final class Partida {
 					int t = Mao.FIM - restam;
 					Mao.tick(s, t, vivos.contains(expulso) ? jogadores.get(expulso) : null);
 					if (t == Mao.VEREDITO) veredito();
-					if (t == Mao.VEREDITO + 14) cairNaLava();
+					if (t == Mao.VEREDITO + 12) cairNaLava();
 				}
 			}
 			default -> {
@@ -834,16 +834,19 @@ public final class Partida {
 		UUID placa = placas.remove(pedestal.get(expulso));
 		if (placa != null) apagarEntidade(placa);
 		ServerPlayer p = jogadores.get(expulso);
-		if (p != null) Mao.comecar(servidor, p, pedestalDe(expulso), Config.get().revelar_expulso, impostores.contains(expulso));
+		if (p != null) Mao.comecar(servidor, p, pedestalDe(expulso));
 		mudar(Fase.RESULTADO, Mao.FIM);
 	}
 
-	/** Joinha ou "não" da mão, com o destaque na tela. */
+	/** Joinha ou "não" na tela de cada um, como o totem da imortalidade, com o destaque embaixo. */
 	private static void veredito() {
 		if (!Config.get().revelar_expulso) return;
 		boolean era = impostores.contains(expulso);
 		String nome = nome(jogadores.get(expulso)).toUpperCase(Locale.ROOT);
 		for (ServerPlayer p : jogadores.values()) titulo(p, era ? "ERA O IMPOSTOR" : "NÃO ERA O IMPOSTOR", era ? VERDE : VERMELHO, nome, 0xFFFFFF, Mao.FIM - Mao.VEREDITO);
+		for (ServerPlayer p : jogadores.values()) mandar(p, new Pacotes.Veredito(era, Mao.FIM - Mao.VEREDITO));
+		somParaTodos("minecraft:item.totem.use", era ? 1.2f : 0.8f);
+		somParaTodos(era ? "minecraft:entity.player.levelup" : "minecraft:entity.villager.no", era ? 1.1f : 0.8f);
 	}
 
 	private static void cairNaLava() {

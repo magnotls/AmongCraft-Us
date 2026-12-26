@@ -44,6 +44,22 @@ public final class Pacotes {
 		}
 	}
 
+	/** Servidor → todos: a luva na tela, joinha (era o impostor) ou "não". */
+	public record Veredito(boolean era, int ticks) implements CustomPacketPayload {
+		public static final Type<Veredito> TYPE = new Type<>(AmongCraft.id("veredito"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, Veredito> CODEC = StreamCodec.of(
+				(b, p) -> {
+					b.writeBoolean(p.era);
+					b.writeVarInt(p.ticks);
+				},
+				b -> new Veredito(b.readBoolean(), b.readVarInt()));
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() {
+			return TYPE;
+		}
+	}
+
 	/** Servidor → impostor: abre o menu da ventilação. */
 	public record MenuVentilacao(List<String> saidas, int atual) implements CustomPacketPayload {
 		public static final Type<MenuVentilacao> TYPE = new Type<>(AmongCraft.id("menu_ventilacao"));

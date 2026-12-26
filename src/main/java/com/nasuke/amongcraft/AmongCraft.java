@@ -36,6 +36,7 @@ public class AmongCraft implements ModInitializer {
 		PayloadTypeRegistry.serverboundPlay().register(VotoPayload.TYPE, VotoPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(VotoPayload.TYPE, (voto, contexto) -> Partida.votar(contexto.player(), voto.alvo()));
 		PayloadTypeRegistry.clientboundPlay().register(Pacotes.Visao.TYPE, Pacotes.Visao.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(Pacotes.Veredito.TYPE, Pacotes.Veredito.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Pacotes.MenuVentilacao.TYPE, Pacotes.MenuVentilacao.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Pacotes.UsarVentilacao.TYPE, Pacotes.UsarVentilacao.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(Pacotes.UsarVentilacao.TYPE, (r, c) -> Ventilacao.usar(c.player(), r.destino()));

@@ -16,7 +16,7 @@ Mod de Among Us para Minecraft Java **26.3** (Fabric). Todos os jogadores precis
 - **Radar** (slot 4, só do impostor): botão direito mostra os tripulantes através das paredes por 10 s. Recarga de 45 s. Os outros não veem o item na mão dele.
 - **Ventilação:** o impostor clica no alçapão de ferro e escolhe a saída (recarga de 10 s).
 - No começo e depois de cada reunião, cada um nasce numa sala diferente.
-- O mais votado é levado pela **mão branca** até a lava. Joinha: era o impostor. Nãozinho: não era. Empate ou maioria pulando: ninguém sai.
+- O mais votado é levado pela **mão branca** até a lava. Depois a luva aparece na tela de todos, como o totem: joinha = era o impostor, nãozinho = não era. Empate ou maioria pulando: ninguém sai.
 - A tripulação vence expulsando todos os impostores; o impostor vence quando sobram tantos impostores quanto tripulantes.
 
 ## Comandos

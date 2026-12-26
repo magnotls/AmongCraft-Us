@@ -222,8 +222,8 @@ public class JogoClientTest implements FabricClientGameTest {
 			// A mão, momento por momento, vista do pedestal
 			exigir(s.computeOnServer(x -> eu(x).getInventory().getSelectedSlot()) == 0, "faca na mão durante a reunião");
 			s.runCommand("execute as @a[limit=1] at @s run tp @s ~ ~ ~ facing 0.5 68.8 0.5");
-			String[] cenas = {"14a_desce", "14b_agarra", "14c_levanta", "14d_leva", "14e_em_cima", "14f_solta", "14g_na_lava", "14h_nao_1", "14i_nao_2", "14j_sobe"};
-			int[] espera = {6, 7, 6, 6, 12, 14, 6, 14, 4, 12};
+			String[] cenas = {"14a_desce", "14b_agarra", "14c_levanta", "14d_leva", "14e_em_cima", "14f_solta", "14g_vai_embora", "14h_nao_1", "14i_nao_2", "14j_nao_3", "14k_nao_4"};
+			int[] espera = {6, 7, 6, 6, 12, 14, 4, 6, 1, 8, 4};
 			for (int i = 0; i < cenas.length; i++) {
 				c.waitTicks(espera[i]);
 				c.takeScreenshot(cenas[i]);
@@ -258,8 +258,9 @@ public class JogoClientTest implements FabricClientGameTest {
 				exigir(Mapa.contarPedestais(x) == 6, "pedestais: " + Mapa.contarPedestais(x));
 			});
 			for (int i = 0; i < 200 && !s.computeOnServer(x -> Partida.fase() == Fase.RESULTADO); i++) c.waitTick();
-			c.runOnClient(cliente -> cliente.gui.setScreen(null));
-			c.waitTicks(20);
+			c.waitTicks(2);
+			exigir(c.computeOnClient(cliente -> cliente.gui.screen() == null), "o menu de votação ficou por cima da cena");
+			c.waitTicks(18);
 			c.takeScreenshot("16a_preso_em_primeira_pessoa");
 			exigir(s.computeOnServer(x -> eu(x).isPassenger()), "o jogador não foi preso pela mão");
 			c.waitTicks(20);

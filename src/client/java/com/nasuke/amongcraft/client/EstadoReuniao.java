@@ -25,9 +25,10 @@ public final class EstadoReuniao {
 		// Reunião começou: fecha a ventilação.
 		if (novo.emReuniao() && cliente.gui.screen() instanceof TelaVentilacao) cliente.gui.setScreen(null);
 
+		// Saiu o resultado: o menu fecha para todo mundo ver a cena da mão.
 		if (novo.fase() == Fase.VOTACAO && antes != Fase.VOTACAO && novo.possoVotar() && cliente.gui.screen() == null) {
 			cliente.gui.setScreen(new TelaVotacao());
-		} else if (!novo.emReuniao() && cliente.gui.screen() instanceof TelaVotacao) {
+		} else if (novo.fase() != Fase.ANUNCIO && novo.fase() != Fase.VOTACAO && cliente.gui.screen() instanceof TelaVotacao) {
 			cliente.gui.setScreen(null);
 		}
 	}
