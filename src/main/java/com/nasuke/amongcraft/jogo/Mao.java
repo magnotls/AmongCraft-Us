@@ -92,7 +92,7 @@ final class Mao {
 			Mapa.comando(s, String.format(Locale.ROOT,
 					"summon minecraft:block_display %.3f %.3f %.3f {UUID:%s,teleport_duration:1,interpolation_duration:1,brightness:{sky:15,block:15},view_range:3f,"
 							+ "Glowing:1b,glow_color_override:1315860,block_state:\"minecraft:%s\",transformation:%s,Tags:[\"acu_mao\"]}",
-					pos.x, pos.y, pos.z, Partida.uuidNbt(id), vermelha ? "red_concrete" : "white_concrete", m[i]));
+					pos.x, pos.y, pos.z, Partida.uuidNbt(id), vermelha ? "red_wool" : "snow_block", m[i]));
 		}
 		ultimaPose = String.join("", m);
 		Partida.somParaTodos("minecraft:block.beacon.deactivate", 0.5f);
@@ -111,7 +111,7 @@ final class Mao {
 		// A luva
 		if (t <= CHEGOU) pos = punho(pes).add(0, 13 * (1 - suave(t / (float) CHEGOU)), 0);
 		else if (t <= SOLTOU + 3) pos = punho(pes);
-		else if (t <= SOBE) pos = new Vec3(0.5, lava.y + PES - 3.2 * suave((t - SOLTOU - 3) / 9f), 0.5);
+		else if (t <= SOBE) pos = new Vec3(0.5, lava.y + PES - 2 * suave((t - SOLTOU - 3) / 9f), 0.5);
 		else pos = pos.add(0, 0.25 * (t - SOBE), 0);
 
 		Pose gesto = !revelar ? ABERTA : impostor ? JOINHA : NAO;

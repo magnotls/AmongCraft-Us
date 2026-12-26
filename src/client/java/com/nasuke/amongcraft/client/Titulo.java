@@ -42,12 +42,12 @@ final class Titulo {
 		int a = (int) (alfa * 255) << 24;
 		float e = Desenho.ampliar(g.guiWidth(), g.guiHeight());
 		float meio = g.guiWidth() / e / 2f;
-		float y = g.guiHeight() / e * (atual.embaixo() ? 0.56f : 0.30f);
+		float y = g.guiHeight() / e * (atual.embaixo() ? 0.60f : 0.30f);
 		float largura = g.guiWidth() / e - 16;
 		g.pose().pushMatrix();
 		g.pose().scale(e);
-		Desenho.texto(g, atual.titulo(), meio, y, 4 * pop, a | atual.cor(), largura);
-		Desenho.texto(g, atual.sub(), meio, y + 40, 1.6f, a | atual.corSub(), largura);
+		Desenho.texto(g, atual.titulo(), meio, y, (atual.embaixo() ? 3 : 4) * pop, a | atual.cor(), largura);
+		Desenho.texto(g, atual.sub(), meio, y + (atual.embaixo() ? 30 : 40), 1.6f, a | atual.corSub(), largura);
 		g.pose().popMatrix();
 	}
 }

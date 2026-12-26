@@ -267,6 +267,9 @@ public class JogoClientTest implements FabricClientGameTest {
 			c.waitTicks(22);
 			c.takeScreenshot("16c_dentro_da_lava");
 			exigir(s.computeOnServer(x -> Math.hypot(eu(x).getX() - 0.5, eu(x).getZ() - 0.5) < 1.5 && eu(x).getY() < Mapa.Y + 1.5), "não caiu na lava");
+			c.waitTicks(7);
+			c.takeScreenshot("16c2_afundou");
+			exigir(s.computeOnServer(x -> eu(x).isInLava() || !Partida.vivos().contains(eu(x).getUUID())), "não afundou na lava");
 			for (int i = 0; i < 60 && s.computeOnServer(x -> Partida.vivos().contains(eu(x).getUUID())); i++) c.waitTick();
 			s.runCommand("tp @a[limit=1] 5.5 68 8.5 facing 0.5 69.2 0.5");
 			c.getInput().resizeWindow(608, 1080);
